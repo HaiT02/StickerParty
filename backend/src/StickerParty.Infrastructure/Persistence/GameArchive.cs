@@ -9,13 +9,13 @@ namespace StickerParty.Infrastructure.Persistence;
 
 public sealed class GameArchive(StickerPartyDbContext db) : IGameArchive
 {
-    public async Task SaveGuestAsync(Guid userId, string nickname, DateTimeOffset createdAt, CancellationToken cancellationToken)
+    public async Task SaveGuestAsync(Guid userId, string nickname, string avatar, DateTimeOffset createdAt, CancellationToken cancellationToken)
     {
-        db.Users.Add(new UserEntity { Id = userId, Nickname = nickname, CreatedAt = createdAt.UtcDateTime });
+        db.Users.Add(new UserEntity { Id = userId, Nickname = nickname, Avatar = avatar, CreatedAt = createdAt.UtcDateTime });
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<bool> UpdateGuestNicknameAsync(Guid userId, string nickname, CancellationToken cancellationToken)
+    public async Task<bool> UpdateGuestAsync(Guid userId, string nickname, string avatar, CancellationToken cancellationToken)
     {
         var user = await db.Users.FindAsync([userId], cancellationToken);
         if (user is null)
@@ -24,6 +24,7 @@ public sealed class GameArchive(StickerPartyDbContext db) : IGameArchive
         }
 
         user.Nickname = nickname;
+        user.Avatar = avatar;
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

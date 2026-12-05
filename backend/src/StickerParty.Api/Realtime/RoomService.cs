@@ -47,7 +47,7 @@ public sealed partial class RoomService(
 
     // ---------------------------------------------------------------- membership
 
-    public async Task<GameRoom> CreateRoomAsync(Guid userId, string nickname, CancellationToken cancellationToken)
+    public async Task<GameRoom> CreateRoomAsync(Guid userId, string nickname, string avatar, CancellationToken cancellationToken)
     {
         await LeaveCurrentRoomAsync(userId);
 
@@ -55,7 +55,7 @@ public sealed partial class RoomService(
         GameRoom room;
         do
         {
-            room = new GameRoom(Guid.NewGuid(), RoomCode.Generate(Random.Shared), userId, nickname, now, new ShuffledPromptDeck(new Random()));
+            room = new GameRoom(Guid.NewGuid(), RoomCode.Generate(Random.Shared), userId, nickname, now, new ShuffledPromptDeck(new Random()), avatar);
         }
         while (!registry.TryAdd(room));
 
@@ -68,7 +68,7 @@ public sealed partial class RoomService(
         return room;
     }
 
-    public async Task<GameRoom> JoinRoomAsync(string code, Guid userId, string nickname, CancellationToken cancellationToken)
+    public async Task<GameRoom> JoinRoomAsync(string code, Guid userId, string nickname, string avatar, CancellationToken cancellationToken)
     {
         var room = registry.Find(code) ?? throw RoomNotFound();
 
@@ -83,7 +83,7 @@ public sealed partial class RoomService(
         {
             isNewPlayer = r.FindPlayer(userId) is null;
             joinedAt = now;
-            r.Join(userId, nickname, now);
+            r.Join(userId, nickname, now, avatar);
         });
 
         registry.SetRoomOf(userId, code);

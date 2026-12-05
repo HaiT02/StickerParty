@@ -9,6 +9,8 @@ public sealed class UserEntity
 
     public required string Nickname { get; set; }
 
+    public required string Avatar { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }
 

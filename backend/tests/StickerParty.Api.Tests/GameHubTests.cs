@@ -93,6 +93,7 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
 
         var hostView = await game.Host.WaitForAsync(s => s.Players.Count == 2 && s.Players.All(p => p.IsConnected));
         Assert.Equal(game.Host.Guest.UserId, hostView.HostId);
+        Assert.Equal("rocket", hostView.Players.Single(p => p.Id == game.Host.Guest.UserId).Avatar);
 
         await game.Sam.Connection.StopAsync();
 
@@ -111,7 +112,7 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
 
     private async Task<Game> TwoPlayerGameAsync()
     {
-        var hostGuest = await factory.CreateGuestAsync("Alex");
+        var hostGuest = await factory.CreateGuestAsync("Alex", "rocket");
         var code = await factory.CreateRoomAsync(hostGuest);
         var samGuest = await factory.CreateGuestAsync("Sam");
         (await factory.JoinRoomAsync(samGuest, code)).EnsureSuccessStatusCode();

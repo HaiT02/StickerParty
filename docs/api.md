@@ -13,8 +13,9 @@ The SignalR client sends it as the `access_token` query parameter, which the ser
 
 | Method | Path                         | Auth | Description                                                       | Success |
 | ------ | ---------------------------- | ---- | ----------------------------------------------------------------- | ------- |
-| POST   | `/api/guests`                | –    | Create a guest `{ nickname }` → `{ userId, nickname, token, expiresAt }`. Rate limited. | 201 |
-| PUT    | `/api/guests/me`             | yes  | Change nickname, returns a new token.                             | 200     |
+| POST   | `/api/guests`                | –    | Create a guest `{ nickname, avatar? }` → `{ userId, nickname, avatar, token, expiresAt }`. Rate limited. | 201 |
+| PUT    | `/api/guests/me`             | yes  | Change nickname and/or avatar, returns a new token.               | 200     |
+| GET    | `/api/avatars`               | –    | Characters to pick from: `[{ id, name, assetPath }]`.             | 200     |
 | POST   | `/api/rooms`                 | yes  | Create a room; the caller becomes host. Rate limited.             | 201     |
 | GET    | `/api/rooms/{code}`          | –    | Room summary `{ code, playerCount, maxPlayers, phase, isJoinable }`. | 200  |
 | POST   | `/api/rooms/{code}/players`  | yes  | Join a room (checked before the SignalR connection is opened).    | 200     |
@@ -48,6 +49,7 @@ sent to the first contributor and during the reveal.
 | `code`                | HTTP | Meaning                                         |
 | --------------------- | ---- | ----------------------------------------------- |
 | `invalid_nickname`    | 400  | Empty, too long (20+) or contains control characters |
+| `invalid_avatar`      | 400  | Not one of the characters from `/api/avatars`   |
 | `invalid_room_code`   | 400  | Not 5 characters from the room-code alphabet    |
 | `invalid_settings`    | 400  | A setting is outside its allowed range          |
 | `invalid_composition` | 400  | Empty or malformed creation                     |

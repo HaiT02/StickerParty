@@ -16,6 +16,39 @@ public class RoomMembershipTests
     }
 
     [Fact]
+    public void Players_keep_their_character_and_can_change_it_when_rejoining()
+    {
+        var test = TestRoom.Create();
+        var sam = Guid.NewGuid();
+
+        test.Room.Join(sam, "Sam", test.Now, "frog");
+        Assert.Equal("frog", test.Room.FindPlayer(sam)!.Avatar);
+
+        test.Room.Join(sam, "Sam", test.Now, "ghost");
+        Assert.Equal("ghost", test.Room.FindPlayer(sam)!.Avatar);
+    }
+
+    [Fact]
+    public void Unknown_character_is_rejected_and_missing_one_gets_a_stable_default()
+    {
+        var test = TestRoom.Create();
+        var sam = Guid.NewGuid();
+
+        var error = Assert.Throws<GameRuleException>(() => test.Room.Join(sam, "Sam", test.Now, "dragon"));
+        Assert.Equal(ErrorCodes.InvalidAvatar, error.Code);
+
+        test.Room.Join(sam, "Sam", test.Now);
+        Assert.Equal(Avatar.DefaultFor(sam), test.Room.FindPlayer(sam)!.Avatar);
+        Assert.Equal(Avatar.DefaultFor(sam), Avatar.DefaultFor(sam));
+    }
+
+    [Fact]
+    public void Every_avatar_is_a_drawn_sticker()
+    {
+        Assert.All(Avatar.All, id => Assert.False(string.IsNullOrEmpty(StickerParty.Domain.Stickers.StickerCatalog.Find(id)?.AssetPath)));
+    }
+
+    [Fact]
     public void Join_adds_player_and_rejoin_keeps_the_same_player()
     {
         var test = TestRoom.Create();

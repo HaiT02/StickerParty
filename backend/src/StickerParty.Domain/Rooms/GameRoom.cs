@@ -31,7 +31,14 @@ public sealed class GameRoom
     private readonly IPromptSource _prompts;
     private CompletedMatch? _pendingCompletedMatch;
 
-    public GameRoom(Guid id, string code, Guid hostId, string hostNickname, DateTimeOffset now, IPromptSource prompts)
+    public GameRoom(
+        Guid id,
+        string code,
+        Guid hostId,
+        string hostNickname,
+        DateTimeOffset now,
+        IPromptSource prompts,
+        string? hostAvatar = null)
     {
         Id = id;
         Code = code;
@@ -39,7 +46,7 @@ public sealed class GameRoom
         LastActivityAt = now;
         _prompts = prompts;
 
-        _players.Add(new Player(hostId, Nickname.Normalize(hostNickname), now));
+        _players.Add(new Player(hostId, Nickname.Normalize(hostNickname), Avatar.Normalize(hostAvatar, hostId), now));
         HostId = hostId;
     }
 
@@ -92,9 +99,10 @@ public sealed class GameRoom
 
     // ---------------------------------------------------------------- membership
 
-    public Player Join(Guid userId, string nickname, DateTimeOffset now)
+    public Player Join(Guid userId, string nickname, DateTimeOffset now, string? avatar = null)
     {
         var name = Nickname.Normalize(nickname);
+        var character = Avatar.Normalize(avatar, userId);
 
         if (ActivePlayers.Any(p => p.Id != userId && string.Equals(p.Nickname, name, StringComparison.OrdinalIgnoreCase)))
         {
@@ -106,6 +114,7 @@ public sealed class GameRoom
         {
             // Re-joining (for example after a reload) keeps score and submissions.
             existing.Nickname = name;
+            existing.Avatar = character;
             existing.HasLeft = false;
             Touch(now);
             return existing;
@@ -121,7 +130,7 @@ public sealed class GameRoom
             throw new GameRuleException(ErrorCodes.RoomFull, "This room is full.");
         }
 
-        var player = new Player(userId, name, now);
+        var player = new Player(userId, name, character, now);
         _players.Add(player);
         Touch(now);
         return player;

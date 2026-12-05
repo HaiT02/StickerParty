@@ -31,6 +31,7 @@ public sealed class StickerPartyDbContext(DbContextOptions<StickerPartyDbContext
         {
             user.ToTable("Users");
             user.Property(u => u.Nickname).HasMaxLength(Nickname.MaxLength).IsRequired();
+            user.Property(u => u.Avatar).HasMaxLength(Avatar.MaxLength).IsRequired().HasDefaultValue("cat");
         });
 
         modelBuilder.Entity<GameRoomEntity>(room =>

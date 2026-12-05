@@ -28,10 +28,10 @@ public sealed class StickerPartyFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimiting:PermitLimit", "10000");
     }
 
-    public async Task<GuestResponse> CreateGuestAsync(string nickname)
+    public async Task<GuestResponse> CreateGuestAsync(string nickname, string? avatar = null)
     {
         using var client = CreateClient();
-        var response = await client.PostAsJsonAsync("/api/guests", new CreateGuestRequest(nickname));
+        var response = await client.PostAsJsonAsync("/api/guests", new CreateGuestRequest(nickname, avatar));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<GuestResponse>(Json))!;
     }

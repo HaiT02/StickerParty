@@ -46,6 +46,7 @@ Tables: `Users`, `GameRooms`, `RoomPlayers`, `Matches`, `MatchRounds`, `MatchPar
 - `MatchParticipants` stores final score and placement per player, so match history does not need to recompute
   standings.
 - `StickerAssets.Emoji` lets the library mix drawn SVG stickers with emoji stickers.
+- `Users.Avatar` stores the character a guest picked on the start screen (one of the drawn stickers).
 
 Compositions are stored as a JSON document in `Submissions.CompositionJson`: a list of items with sticker id or text, position (0–1 of
 the canvas), scale and rotation. The server sanitises every submission (max 40 items, known stickers only, clamped

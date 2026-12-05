@@ -3,10 +3,11 @@ namespace StickerParty.Domain.Players;
 /// <summary>A guest player inside a room. Identity is the guest user id.</summary>
 public sealed class Player
 {
-    internal Player(Guid id, string nickname, DateTimeOffset joinedAt)
+    internal Player(Guid id, string nickname, string avatar, DateTimeOffset joinedAt)
     {
         Id = id;
         Nickname = nickname;
+        Avatar = avatar;
         JoinedAt = joinedAt;
         // A player counts as disconnected until a real-time connection is opened.
         DisconnectedAt = joinedAt;
@@ -15,6 +16,9 @@ public sealed class Player
     public Guid Id { get; }
 
     public string Nickname { get; internal set; }
+
+    /// <summary>Sticker id of the character the player picked (see <see cref="Players.Avatar"/>).</summary>
+    public string Avatar { get; internal set; }
 
     public DateTimeOffset JoinedAt { get; }
 

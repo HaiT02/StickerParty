@@ -10,9 +10,11 @@ namespace StickerParty.Api.Contracts;
 
 // ------------------------------------------------------------------ REST
 
-public sealed record CreateGuestRequest([Required, StringLength(Nickname.MaxLength * 2)] string Nickname);
+public sealed record CreateGuestRequest(
+    [Required, StringLength(Nickname.MaxLength * 2)] string Nickname,
+    [StringLength(Avatar.MaxLength)] string? Avatar = null);
 
-public sealed record GuestResponse(Guid UserId, string Nickname, string Token, DateTimeOffset ExpiresAt);
+public sealed record GuestResponse(Guid UserId, string Nickname, string Avatar, string Token, DateTimeOffset ExpiresAt);
 
 public sealed record RoomSummaryResponse(string Code, int PlayerCount, int MaxPlayers, RoomPhase Phase, bool IsJoinable);
 
@@ -21,6 +23,8 @@ public sealed record StickerResponse(string Id, string Name, string Category, st
     public static StickerResponse From(StickerDefinition sticker) =>
         new(sticker.Id, sticker.Name, sticker.Category, sticker.AssetPath, sticker.Emoji);
 }
+
+public sealed record AvatarResponse(string Id, string Name, string AssetPath);
 
 public sealed record StandingDto(Guid PlayerId, string Nickname, int Score, int Placement)
 {
@@ -47,6 +51,7 @@ public sealed record RoomSettingsDto(GameMode Mode, int Rounds, int CreationSeco
 public sealed record PlayerDto(
     Guid Id,
     string Nickname,
+    string Avatar,
     bool IsHost,
     bool IsConnected,
     bool HasLeft,

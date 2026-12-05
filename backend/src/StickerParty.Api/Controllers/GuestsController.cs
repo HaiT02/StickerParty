@@ -23,13 +23,14 @@ public sealed class GuestsController(IGameArchive archive, GuestTokenService tok
     {
         var nickname = Nickname.Normalize(request.Nickname);
         var userId = Guid.NewGuid();
+        var avatar = Avatar.Normalize(request.Avatar, userId);
 
-        await archive.SaveGuestAsync(userId, nickname, time.GetUtcNow(), cancellationToken);
+        await archive.SaveGuestAsync(userId, nickname, avatar, time.GetUtcNow(), cancellationToken);
 
-        return StatusCode(StatusCodes.Status201Created, tokens.Issue(userId, nickname));
+        return StatusCode(StatusCodes.Status201Created, tokens.Issue(userId, nickname, avatar));
     }
 
-    /// <summary>Changes the nickname and returns a fresh token with the new name.</summary>
+    /// <summary>Changes nickname and character, and returns a fresh token with the new values.</summary>
     [HttpPut("me")]
     [Authorize]
     [ProducesResponseType<GuestResponse>(StatusCodes.Status200OK)]
@@ -38,12 +39,13 @@ public sealed class GuestsController(IGameArchive archive, GuestTokenService tok
     {
         var nickname = Nickname.Normalize(request.Nickname);
         var userId = User.GetUserId();
+        var avatar = request.Avatar is null ? User.GetAvatar() : Avatar.Normalize(request.Avatar, userId);
 
-        if (!await archive.UpdateGuestNicknameAsync(userId, nickname, cancellationToken))
+        if (!await archive.UpdateGuestAsync(userId, nickname, avatar, cancellationToken))
         {
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Guest not found. Create a new guest instead.");
         }
 
-        return Ok(tokens.Issue(userId, nickname));
+        return Ok(tokens.Issue(userId, nickname, avatar));
     }
 }

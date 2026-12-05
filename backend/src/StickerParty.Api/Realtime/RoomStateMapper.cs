@@ -23,6 +23,7 @@ public static class RoomStateMapper
             .Select(p => new PlayerDto(
                 p.Id,
                 p.Nickname,
+                p.Avatar,
                 room.IsHost(p.Id),
                 p.IsConnected,
                 p.HasLeft,

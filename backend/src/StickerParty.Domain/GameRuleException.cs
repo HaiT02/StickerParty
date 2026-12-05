@@ -19,6 +19,7 @@ public sealed class GameRuleException : Exception
 public static class ErrorCodes
 {
     public const string InvalidNickname = "invalid_nickname";
+    public const string InvalidAvatar = "invalid_avatar";
     public const string NicknameTaken = "nickname_taken";
     public const string InvalidRoomCode = "invalid_room_code";
     public const string RoomNotFound = "room_not_found";

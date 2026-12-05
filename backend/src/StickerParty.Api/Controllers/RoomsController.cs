@@ -26,7 +26,7 @@ public sealed class RoomsController(RoomService rooms, IGameArchive archive) : C
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<RoomSummaryResponse>> Create(CancellationToken cancellationToken)
     {
-        var room = await rooms.CreateRoomAsync(User.GetUserId(), User.GetNickname(), cancellationToken);
+        var room = await rooms.CreateRoomAsync(User.GetUserId(), User.GetNickname(), User.GetAvatar(), cancellationToken);
         var summary = rooms.GetSummary(room.Code)!;
         return CreatedAtAction(nameof(Get), new { code = room.Code }, summary);
     }
@@ -47,7 +47,7 @@ public sealed class RoomsController(RoomService rooms, IGameArchive archive) : C
     public async Task<ActionResult<RoomSummaryResponse>> Join(string code, CancellationToken cancellationToken)
     {
         var normalized = NormalizeCode(code);
-        await rooms.JoinRoomAsync(normalized, User.GetUserId(), User.GetNickname(), cancellationToken);
+        await rooms.JoinRoomAsync(normalized, User.GetUserId(), User.GetNickname(), User.GetAvatar(), cancellationToken);
         return Ok(rooms.GetSummary(normalized));
     }
 

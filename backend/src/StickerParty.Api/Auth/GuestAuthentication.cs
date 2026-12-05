@@ -15,6 +15,7 @@ public static class GuestClaims
 {
     public const string UserId = "sub";
     public const string Nickname = "name";
+    public const string Avatar = "avatar";
 }
 
 public sealed class JwtOptions
@@ -43,7 +44,7 @@ public sealed class GuestTokenService(IOptions<JwtOptions> options, TimeProvider
 {
     private readonly JsonWebTokenHandler _handler = new();
 
-    public GuestResponse Issue(Guid userId, string nickname)
+    public GuestResponse Issue(Guid userId, string nickname, string avatar)
     {
         var jwt = options.Value;
         var now = time.GetUtcNow();
@@ -60,11 +61,12 @@ public sealed class GuestTokenService(IOptions<JwtOptions> options, TimeProvider
             [
                 new Claim(GuestClaims.UserId, userId.ToString()),
                 new Claim(GuestClaims.Nickname, nickname),
+                new Claim(GuestClaims.Avatar, avatar),
             ]),
             SigningCredentials = new SigningCredentials(jwt.CreateSigningKey(), SecurityAlgorithms.HmacSha256),
         });
 
-        return new GuestResponse(userId, nickname, token, expiresAt);
+        return new GuestResponse(userId, nickname, avatar, token, expiresAt);
     }
 }
 
@@ -87,6 +89,13 @@ public static class ClaimsPrincipalExtensions
 
     public static string GetNickname(this ClaimsPrincipal principal) =>
         principal.FindFirst(GuestClaims.Nickname)?.Value ?? "Player";
+
+    /// <summary>The avatar in the token, or a stable default for tokens issued before avatars existed.</summary>
+    public static string GetAvatar(this ClaimsPrincipal principal)
+    {
+        var avatar = principal.FindFirst(GuestClaims.Avatar)?.Value;
+        return StickerParty.Domain.Players.Avatar.IsKnown(avatar) ? avatar! : StickerParty.Domain.Players.Avatar.DefaultFor(principal.GetUserId());
+    }
 }
 
 public static class GuestAuthenticationExtensions

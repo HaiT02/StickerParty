@@ -10,9 +10,10 @@ namespace StickerParty.Domain.Abstractions;
 /// </summary>
 public interface IGameArchive
 {
-    Task SaveGuestAsync(Guid userId, string nickname, DateTimeOffset createdAt, CancellationToken cancellationToken);
+    Task SaveGuestAsync(Guid userId, string nickname, string avatar, DateTimeOffset createdAt, CancellationToken cancellationToken);
 
-    Task<bool> UpdateGuestNicknameAsync(Guid userId, string nickname, CancellationToken cancellationToken);
+    /// <summary>Updates nickname and avatar. Returns false when the guest does not exist.</summary>
+    Task<bool> UpdateGuestAsync(Guid userId, string nickname, string avatar, CancellationToken cancellationToken);
 
     Task SaveRoomAsync(Guid roomId, string code, Guid hostUserId, RoomSettings settings, DateTimeOffset createdAt, CancellationToken cancellationToken);
 
