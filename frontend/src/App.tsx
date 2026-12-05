@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Doodles, Logo } from './components/Decorations';
 import { useGameSession, type ConnectionStatus } from './hooks/useGameSession';
-import { roomCodeFromLocation } from './lib/identity';
+import { loadProfile, roomCodeFromLocation } from './lib/identity';
 import { GameScreen } from './views/GameScreen';
 import { StartView } from './views/StartView';
 
@@ -15,6 +15,7 @@ export default function App() {
   const session = useGameSession();
   const { room, status, guest } = session;
   const invitedCode = useMemo(() => roomCodeFromLocation(window.location), []);
+  const [profile] = useState(loadProfile);
 
   const enter = async (work: () => Promise<void>) => {
     await work();
@@ -50,10 +51,11 @@ export default function App() {
           <GameScreen room={room} actions={session} />
         ) : (
           <StartView
-            initialNickname={guest?.nickname ?? ''}
+            initialNickname={guest?.nickname ?? profile.nickname}
+            initialAvatar={guest?.avatar ?? profile.avatar}
             invitedCode={invitedCode}
-            onCreate={(nickname) => enter(() => session.createRoom(nickname))}
-            onJoin={(nickname, code) => enter(() => session.joinRoom(nickname, code))}
+            onCreate={(nickname, avatar) => enter(() => session.createRoom(nickname, avatar))}
+            onJoin={(nickname, avatar, code) => enter(() => session.joinRoom(nickname, avatar, code))}
           />
         )}
       </main>

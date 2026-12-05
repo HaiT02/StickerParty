@@ -12,6 +12,7 @@ vi.mock('../hooks/useStickers', () => ({
 const player = (overrides: Partial<Player>): Player => ({
   id: 'p',
   nickname: 'Player',
+  avatar: 'cat',
   isHost: false,
   isConnected: true,
   hasLeft: false,

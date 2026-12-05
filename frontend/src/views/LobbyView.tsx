@@ -1,9 +1,13 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Dialog } from '../components/Dialog';
 import { PlayerList } from '../components/PlayerList';
+import { QrCodeDialog } from '../components/QrCodeDialog';
+import { TabPanel, Tabs } from '../components/Tabs';
 import { useToasts } from '../components/Toasts';
 import type { GameActions } from '../hooks/useGameSession';
 import { api } from '../lib/api';
 import { inviteLink } from '../lib/identity';
+import { applyPreset, findPreset, PRESETS } from '../lib/presets';
 import {
   SETTINGS_LIMITS,
   type GameMode,
@@ -17,63 +21,145 @@ interface LobbyViewProps {
   actions: GameActions;
 }
 
+type SettingsTab = 'presets' | 'custom' | 'history';
+
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
 export function LobbyView({ room, actions }: LobbyViewProps) {
   const isHost = room.hostId === room.youId;
-  const connectedPlayers = room.players.filter((p) => p.isConnected && !p.hasLeft).length;
+  const players = room.players.filter((p) => !p.hasLeft);
+  const connectedPlayers = players.filter((p) => p.isConnected).length;
   const canStart = isHost && connectedPlayers >= 2;
+  const [tab, setTab] = useState<SettingsTab>('presets');
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const tabsId = useId();
+  const sizeId = useId();
 
   return (
     <div className="lobby">
-      <div className="lobby__column">
-        <RoomCodeCard code={room.code} />
-        <section className="card" aria-labelledby="players-title">
-          <h3 id="players-title">
-            Players{' '}
-            <span className="muted">
-              ({room.players.length}/{room.settings.maxPlayers})
-            </span>
-          </h3>
-          <PlayerList players={room.players} youId={room.youId} phase={room.phase} />
-          {connectedPlayers < 2 && <p className="muted">Waiting for at least one more player to join…</p>}
-        </section>
+      <div className="lobby__topbar">
+        <button type="button" className="btn btn--ghost btn--small" onClick={() => setConfirmLeave(true)}>
+          <span aria-hidden="true">◀</span> Back
+        </button>
       </div>
 
-      <div className="lobby__column">
-        <SettingsForm settings={room.settings} isHost={isHost} onChange={actions.updateSettings} />
-
-        <div className="lobby__start">
-          {isHost ? (
-            <>
-              <button
-                type="button"
-                className="btn btn--primary btn--large"
-                disabled={!canStart}
-                onClick={() => void actions.startMatch()}
+      <div className="lobby__layout">
+        <section className="card lobby__players" aria-labelledby="players-title">
+          <h2 id="players-title" className="lobby__panel-title">
+            Players {players.length}/{room.settings.maxPlayers}
+          </h2>
+          {isHost && (
+            <div className="field lobby__size">
+              <label htmlFor={sizeId} className="field-label">
+                Room size
+              </label>
+              <select
+                id={sizeId}
+                className="input"
+                value={room.settings.maxPlayers}
+                onChange={(e) =>
+                  void actions.updateSettings({ ...room.settings, maxPlayers: Number(e.target.value) })
+                }
               >
-                Start the match
-              </button>
-              {!canStart && <p className="muted">You need at least 2 connected players to start.</p>}
-            </>
-          ) : (
-            <p className="waiting-note">
-              <span aria-hidden="true">⏳</span> Waiting for the host to start the match…
+                {range(
+                  Math.max(SETTINGS_LIMITS.maxPlayers.min, players.length),
+                  SETTINGS_LIMITS.maxPlayers.max,
+                ).map((n) => (
+                  <option key={n} value={n}>
+                    {n} players
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="lobby__player-scroll">
+            <PlayerList
+              players={room.players}
+              youId={room.youId}
+              phase={room.phase}
+              emptySlots={Math.max(0, room.settings.maxPlayers - players.length)}
+            />
+          </div>
+        </section>
+
+        <section className="lobby__settings" aria-label="Match settings">
+          <Tabs
+            label="Match settings"
+            idPrefix={tabsId}
+            selected={tab}
+            onSelect={setTab}
+            tabs={[
+              { id: 'presets', label: 'Presets' },
+              { id: 'custom', label: 'Custom settings' },
+              { id: 'history', label: 'Past games' },
+            ]}
+          />
+          <TabPanel idPrefix={tabsId} id={tab} className="card lobby__tab-panel">
+            {tab === 'presets' && (
+              <PresetGrid settings={room.settings} isHost={isHost} onChange={actions.updateSettings} />
+            )}
+            {tab === 'custom' && (
+              <SettingsForm settings={room.settings} isHost={isHost} onChange={actions.updateSettings} />
+            )}
+            {tab === 'history' && <MatchHistory code={room.code} />}
+          </TabPanel>
+        </section>
+
+        <div className="lobby__actions">
+          <InviteBar
+            code={room.code}
+            start={
+              isHost ? (
+                <button
+                  type="button"
+                  className="btn btn--start"
+                  disabled={!canStart}
+                  aria-describedby={canStart ? undefined : 'start-hint'}
+                  onClick={() => void actions.startMatch()}
+                >
+                  <span className="btn--start__icon" aria-hidden="true">
+                    ▶
+                  </span>
+                  Start
+                </button>
+              ) : (
+                <p className="waiting-note">
+                  <span aria-hidden="true">⏳</span> Waiting for the host…
+                </p>
+              )
+            }
+          />
+          {isHost && !canStart && (
+            <p id="start-hint" className="muted lobby__hint">
+              You need at least 2 connected players to start. Invite someone!
             </p>
           )}
-          <button type="button" className="btn btn--ghost" onClick={() => void actions.leaveRoom()}>
+        </div>
+      </div>
+
+      <Dialog open={confirmLeave} onClose={() => setConfirmLeave(false)} title="Leave the room?">
+        <p>
+          {isHost
+            ? 'Someone else will become the host. You can come back with the room code.'
+            : 'You can come back with the room code while the room is open.'}
+        </p>
+        <div className="dialog__actions">
+          <button type="button" className="btn" onClick={() => setConfirmLeave(false)}>
+            Stay
+          </button>
+          <button type="button" className="btn btn--danger" onClick={() => void actions.leaveRoom()}>
             Leave room
           </button>
         </div>
-
-        <MatchHistory code={room.code} />
-      </div>
+      </Dialog>
     </div>
   );
 }
 
-function RoomCodeCard({ code }: { code: string }) {
+function InviteBar({ code, start }: { code: string; start: ReactNode }) {
   const { showInfo, showError } = useToasts();
+  const [qrOpen, setQrOpen] = useState(false);
+  const link = inviteLink(code);
 
   const copy = async (text: string, what: string) => {
     try {
@@ -84,25 +170,90 @@ function RoomCodeCard({ code }: { code: string }) {
     }
   };
 
+  const invite = async () => {
+    // Phones get the native share sheet; elsewhere the link is copied.
+    const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    if (touch && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Sticker Party',
+          text: `Join my Sticker Party room ${code}!`,
+          url: link,
+        });
+        return;
+      } catch {
+        // Cancelled or unavailable: fall back to copying.
+      }
+    }
+    await copy(link, 'Invite link');
+  };
+
   return (
-    <section className="card card--tape room-code" aria-labelledby="room-code-title">
-      <h3 id="room-code-title">Room code</h3>
-      <p className="room-code__value" aria-label={`Room code ${code.split('').join(' ')}`}>
-        {code}
-      </p>
-      <div className="room-code__actions">
-        <button type="button" className="btn btn--small" onClick={() => void copy(code, 'Room code')}>
-          <span aria-hidden="true">📋</span> Copy code
-        </button>
-        <button
-          type="button"
-          className="btn btn--small btn--yellow"
-          onClick={() => void copy(inviteLink(code), 'Invite link')}
-        >
-          <span aria-hidden="true">🔗</span> Copy invite link
-        </button>
-      </div>
-    </section>
+    <div className="invite-bar">
+      <button
+        type="button"
+        className="room-chip"
+        onClick={() => void copy(code, 'Room code')}
+        aria-label={`Room code ${code.split('').join(' ')}. Copy room code`}
+      >
+        <span className="room-chip__label" aria-hidden="true">
+          Code
+        </span>
+        <span className="room-chip__code" aria-hidden="true">
+          {code}
+        </span>
+      </button>
+      <button type="button" className="btn btn--invite" onClick={() => void invite()}>
+        <span aria-hidden="true">🔗</span> Invite
+      </button>
+      <button
+        type="button"
+        className="btn btn--square"
+        onClick={() => setQrOpen(true)}
+        aria-label="Show QR code"
+      >
+        <span aria-hidden="true">▦</span>
+      </button>
+      {start}
+      <QrCodeDialog open={qrOpen} onClose={() => setQrOpen(false)} code={code} link={link} />
+    </div>
+  );
+}
+
+interface PresetGridProps {
+  settings: RoomSettings;
+  isHost: boolean;
+  onChange: (settings: RoomSettings) => Promise<void>;
+}
+
+function PresetGrid({ settings, isHost, onChange }: PresetGridProps) {
+  const current = findPreset(settings);
+
+  return (
+    <>
+      {!isHost && <p className="muted">The host picks how to play.</p>}
+      {!current && <p className="muted small">Custom settings are in use. Pick a preset to switch back.</p>}
+      <ul className="presets">
+        {PRESETS.map((preset) => {
+          const active = current?.id === preset.id;
+          return (
+            <li key={preset.id}>
+              <button
+                type="button"
+                className={`preset ${active ? 'preset--active' : ''}`}
+                aria-pressed={active}
+                disabled={!isHost}
+                onClick={() => void onChange(applyPreset(settings, preset))}
+              >
+                <img className="preset__icon" src={`/stickers/${preset.icon}.svg`} alt="" />
+                <span className="preset__name">{preset.name}</span>
+                <span className="preset__description">{preset.description}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -127,8 +278,7 @@ function SettingsForm({ settings, isHost, onChange }: SettingsFormProps) {
   ];
 
   return (
-    <section className="card settings" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>Match settings</h3>
+    <div className="settings">
       {!isHost && <p className="muted">Only the host can change these.</p>}
       <fieldset className="settings__fieldset" disabled={!isHost}>
         <fieldset className="mode-picker">
@@ -202,23 +352,9 @@ function SettingsForm({ settings, isHost, onChange }: SettingsFormProps) {
               </select>
             </label>
           )}
-          <label className="field">
-            <span className="field-label">Max players</span>
-            <select
-              className="input"
-              value={settings.maxPlayers}
-              onChange={(e) => update({ maxPlayers: Number(e.target.value) })}
-            >
-              {range(SETTINGS_LIMITS.maxPlayers.min, SETTINGS_LIMITS.maxPlayers.max).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
       </fieldset>
-    </section>
+    </div>
   );
 }
 
@@ -236,11 +372,11 @@ function MatchHistory({ code }: { code: string }) {
     };
   }, [code]);
 
-  if (!matches || matches.length === 0) return null;
+  if (!matches) return <p className="muted">Loading…</p>;
+  if (matches.length === 0) return <p className="muted">No finished matches in this room yet.</p>;
 
   return (
-    <section className="card history" aria-labelledby="history-title">
-      <h3 id="history-title">Earlier matches in this room</h3>
+    <div className="history">
       <ul className="history__list">
         {matches.map((match) => {
           const winners = match.standings.filter((s) => s.placement === 1).map((s) => s.nickname);
@@ -262,6 +398,6 @@ function MatchHistory({ code }: { code: string }) {
           );
         })}
       </ul>
-    </section>
+    </div>
   );
 }

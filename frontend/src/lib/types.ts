@@ -36,6 +36,8 @@ export interface RoomSettings {
 export interface Player {
   id: string;
   nickname: string;
+  /** Sticker id of the player's character. */
+  avatar: string;
   isHost: boolean;
   isConnected: boolean;
   hasLeft: boolean;
@@ -116,6 +118,7 @@ export interface RoomState {
 export interface Guest {
   userId: string;
   nickname: string;
+  avatar: string;
   token: string;
   expiresAt: string;
 }
@@ -155,3 +158,9 @@ export const SETTINGS_LIMITS = {
 export const NICKNAME_MAX_LENGTH = 20;
 export const ROOM_CODE_LENGTH = 5;
 export const TEXT_MAX_LENGTH = 60;
+
+export interface AvatarOption {
+  id: string;
+  name: string;
+  assetPath: string;
+}

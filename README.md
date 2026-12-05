@@ -9,10 +9,12 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 
 ## Features
 
-- **Guest play** – pick a nickname, no account or password.
+- **Guest play** – pick a character and a nickname, no account or password. The choice is remembered on the device.
 - **Private rooms** – 5-character room codes (no ambiguous `0/O/1/I`) and invite links (`/join/K7QXM`).
-- **Host settings** – game mode, rounds (1–10), creation time (30–300 s), voting time (15–120 s), max players (2–12).
-- **Real-time lobby** – players, host badge and connection status update live over SignalR.
+- **Host settings** – one-click presets (Classic, Quick round, Speed run, Masterpiece, Telephone, Long distance) or
+  custom settings: game mode, rounds (1–10), creation time (30–300 s), voting time (15–120 s), room size (2–12).
+- **Real-time lobby** – players with their characters, free seats, host badge and connection status update live over
+  SignalR. Invite with a link, the native share sheet on phones, or a QR code.
 - **Sticker editor** – add, move, resize, rotate, layer, delete and undo; text stickers with colours; full keyboard
   support (arrow keys move, `+`/`-` resize, `[`/`]` rotate, `Delete` removes, `Ctrl+Z` undoes).
 - **Server-controlled timers** – the server owns every deadline; clients only display a countdown that is corrected
@@ -26,7 +28,8 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 - **Sticker Telephone** (stretch goal) – turn-based chain with a reveal at the end that shows how the prompt drifted.
 - **Accessibility** – labelled controls, status written in text (not colour alone), live regions for timers and
   phase changes, focus moved to the heading on each phase, visible focus rings, `prefers-reduced-motion` support.
-- **Responsive** – usable from phone to desktop; the canvas scales with CSS container query units.
+- **Responsive** – usable from phone to desktop: on phones the start and lobby screens get a menu, a "How to play"
+  overlay and the main button pinned to the bottom; the canvas scales with CSS container query units.
 
 ## Tech stack
 

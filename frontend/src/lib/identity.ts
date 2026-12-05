@@ -4,6 +4,35 @@ import type { Guest } from './types';
 // players expect and makes it easy to test with several tabs. A reload keeps the identity.
 const GUEST_KEY = 'stickerParty.guest';
 const ROOM_KEY = 'stickerParty.room';
+// The last nickname and character are a preference, not an identity, so they live in
+// local storage and are suggested again on the next visit.
+const PROFILE_KEY = 'stickerParty.profile';
+
+export interface Profile {
+  nickname: string;
+  avatar: string | null;
+}
+
+export function loadProfile(): Profile {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<Profile>) : {};
+    return {
+      nickname: typeof parsed.nickname === 'string' ? parsed.nickname : '',
+      avatar: typeof parsed.avatar === 'string' ? parsed.avatar : null,
+    };
+  } catch {
+    return { nickname: '', avatar: null };
+  }
+}
+
+export function saveProfile(profile: Profile): void {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // Private browsing or full storage: the preference is optional.
+  }
+}
 
 export function loadGuest(): Guest | null {
   try {

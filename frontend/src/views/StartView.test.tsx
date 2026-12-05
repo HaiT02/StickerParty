@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { StartView } from './StartView';
 
+vi.mock('../hooks/useAvatars', () => ({
+  useAvatars: () => [
+    { id: 'cat', name: 'Cat', assetPath: '/stickers/cat.svg' },
+    { id: 'frog', name: 'Frog', assetPath: '/stickers/frog.svg' },
+  ],
+}));
+
 function setup(props: Partial<Parameters<typeof StartView>[0]> = {}) {
   const onCreate = vi.fn().mockResolvedValue(undefined);
   const onJoin = vi.fn().mockResolvedValue(undefined);
@@ -21,18 +28,43 @@ describe('StartView', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it('creates a room with a trimmed nickname', async () => {
+  it('creates a room with a trimmed nickname and the chosen character', async () => {
     const { onCreate, user } = setup();
 
+    await user.click(screen.getByRole('button', { name: 'Next character' }));
+    expect(screen.getByText('Frog')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Your nickname'), '  Alex  ');
     await user.click(screen.getByRole('button', { name: 'Create a room' }));
 
-    expect(onCreate).toHaveBeenCalledWith('Alex');
+    expect(onCreate).toHaveBeenCalledWith('Alex', 'frog');
+  });
+
+  it('remembers the character from last time', () => {
+    setup({ initialAvatar: 'frog', initialNickname: 'Alex' });
+
+    expect(screen.getByText('Frog')).toBeInTheDocument();
+    expect(screen.getByLabelText('Your nickname')).toHaveValue('Alex');
+  });
+
+  it('switches between hosting and joining with the tabs, also with the keyboard', async () => {
+    const { user } = setup();
+    const host = screen.getByRole('tab', { name: 'Host a game' });
+
+    expect(host).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByLabelText('Room code')).not.toBeInTheDocument();
+
+    host.focus();
+    await user.keyboard('{ArrowRight}');
+
+    expect(screen.getByRole('tab', { name: 'Join a game' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Join a game' })).toHaveFocus();
+    expect(screen.getByLabelText('Room code')).toBeInTheDocument();
   });
 
   it('validates the room code format before joining', async () => {
     const { onJoin, user } = setup();
 
+    await user.click(screen.getByRole('tab', { name: 'Join a game' }));
     await user.type(screen.getByLabelText('Your nickname'), 'Sam');
     await user.type(screen.getByLabelText('Room code'), 'ab1');
     await user.click(screen.getByRole('button', { name: 'Join room' }));
@@ -41,14 +73,15 @@ describe('StartView', () => {
     expect(onJoin).not.toHaveBeenCalled();
   });
 
-  it('joins with an upper-cased code from an invite link', async () => {
+  it('opens on the join tab with the code from an invite link', async () => {
     const { onJoin, user } = setup({ invitedCode: 'K7QXM' });
 
     expect(screen.getByText(/invited to room/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Join a game' })).toHaveAttribute('aria-selected', 'true');
     await user.type(screen.getByLabelText('Your nickname'), 'Sam');
     await user.click(screen.getByRole('button', { name: 'Join room' }));
 
-    expect(onJoin).toHaveBeenCalledWith('Sam', 'K7QXM');
+    expect(onJoin).toHaveBeenCalledWith('Sam', 'cat', 'K7QXM');
   });
 
   it('shows server errors as an alert', async () => {

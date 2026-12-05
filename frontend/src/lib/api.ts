@@ -1,4 +1,4 @@
-import type { Guest, MatchSummary, RoomSummary, Sticker } from './types';
+import type { AvatarOption, Guest, MatchSummary, RoomSummary, Sticker } from './types';
 
 /** Error with a readable message taken from the server's problem details. */
 export class ApiError extends Error {
@@ -61,10 +61,13 @@ export function describeProblem(problem: ProblemDetails | null, status: number):
 }
 
 export const api = {
-  createGuest: (nickname: string) => request<Guest>('/api/guests', { method: 'POST', body: { nickname } }),
+  createGuest: (nickname: string, avatar: string) =>
+    request<Guest>('/api/guests', { method: 'POST', body: { nickname, avatar } }),
 
-  renameGuest: (token: string, nickname: string) =>
-    request<Guest>('/api/guests/me', { method: 'PUT', body: { nickname }, token }),
+  updateGuest: (token: string, nickname: string, avatar: string) =>
+    request<Guest>('/api/guests/me', { method: 'PUT', body: { nickname, avatar }, token }),
+
+  avatars: () => request<AvatarOption[]>('/api/avatars'),
 
   createRoom: (token: string) => request<RoomSummary>('/api/rooms', { method: 'POST', token }),
 

@@ -4,9 +4,9 @@
 
 | Suite | Count | What it covers |
 | ----- | ----- | -------------- |
-| `StickerParty.Domain.Tests` (xUnit) | 60 | Room codes and nicknames, joining/leaving, host hand-over, lobby pruning, settings validation, the full competitive phase flow, early advance, no self-votes, one vote per round, scoring and tie placements, composition sanitising, Telephone turn order, skipped turns and the chain reveal. |
-| `StickerParty.Api.Tests` (xUnit + `WebApplicationFactory`) | 14 | REST endpoints with ProblemDetails codes, auth requirements, room full, sticker search, static stickers and `/health`; two real SignalR clients playing a full match that is then read back from the database; rule violations over the hub; lobby updates and disconnects. |
-| Frontend (Vitest + React Testing Library) | 29 | Editor reducer (limits, clamping, undo of a whole drag, layers, spread-out placement), time and identity helpers, error messages, start-screen validation, player status text, voting view (no button for your own creation, vote locked after voting). |
+| `StickerParty.Domain.Tests` (xUnit) | 63 | Room codes, nicknames and avatars, joining/leaving, host hand-over, lobby pruning, settings validation, the full competitive phase flow, early advance, no self-votes, one vote per round, scoring and tie placements, composition sanitising, Telephone turn order, skipped turns and the chain reveal. |
+| `StickerParty.Api.Tests` (xUnit + `WebApplicationFactory`) | 17 | REST endpoints with ProblemDetails codes (including avatars), auth requirements, room full, sticker search, static stickers and `/health`; two real SignalR clients playing a full match that is then read back from the database; rule violations over the hub; lobby updates and disconnects. |
+| Frontend (Vitest + React Testing Library) | 37 | Start screen tabs and character picker, how-to-play carousel, lobby presets and host-only controls, editor reducer (limits, clamping, undo of a whole drag, layers, spread-out placement), time and identity helpers, error messages, start-screen validation, player status text, voting view (no button for your own creation, vote locked after voting). |
 
 Run everything:
 
@@ -25,11 +25,13 @@ time, so timers are tested without waiting.
 
 Use two or more browser tabs (each tab is its own guest) or devices on the same network.
 
-**Lobby**
-- [ ] Create a room; the code and invite link are shown and can be copied.
+**Start screen and lobby**
+- [ ] Pick a character (arrows and dice); it is remembered after a reload and shown to other players.
+- [ ] On a phone: the menu, the "How to play" overlay and the pinned start button work.
+- [ ] Create a room; the code, invite link and QR code can be used to join.
 - [ ] Join from a second tab with the code, and from a third with the invite link.
 - [ ] A wrong code shows a clear error; a full room is refused.
-- [ ] Only the host can change settings; others see them update live.
+- [ ] Only the host can pick presets or change settings; others see them update live.
 - [ ] Start is disabled with fewer than two players.
 
 **Competitive match**

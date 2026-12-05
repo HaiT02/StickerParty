@@ -1,7 +1,8 @@
+import { AvatarBadge } from '../components/AvatarBadge';
 import { CompositionView } from '../components/CompositionView';
 import { Countdown } from '../components/Countdown';
 import type { GameActions } from '../hooks/useGameSession';
-import type { CompetitiveState, RoomState, Standing, Submission } from '../lib/types';
+import type { CompetitiveState, Player, RoomState, Standing, Submission } from '../lib/types';
 import { ChainStrip } from './TelephoneViews';
 
 function SubmissionCard({ submission, highlight = false }: { submission: Submission; highlight?: boolean }) {
@@ -28,7 +29,14 @@ function SubmissionCard({ submission, highlight = false }: { submission: Submiss
   );
 }
 
-export function Scoreboard({ standings, youId }: { standings: Standing[]; youId: string }) {
+interface ScoreboardProps {
+  standings: Standing[];
+  youId: string;
+  players: Player[];
+}
+
+export function Scoreboard({ standings, youId, players }: ScoreboardProps) {
+  const avatarOf = (id: string) => players.find((p) => p.id === id)?.avatar;
   return (
     <ol className="scoreboard" aria-label="Scores">
       {standings.map((s) => (
@@ -47,6 +55,7 @@ export function Scoreboard({ standings, youId }: { standings: Standing[]; youId:
               `${s.placement}.`
             )}
           </span>
+          {avatarOf(s.playerId) && <AvatarBadge avatar={avatarOf(s.playerId)!} size="small" />}
           <span className="scoreboard__name">
             {s.nickname}
             {s.playerId === youId && <span className="muted"> (you)</span>}
@@ -99,7 +108,9 @@ export function RoundResultsView({ room, game, actions }: RoundResultsViewProps)
       <div className="results-footer">
         <section className="card" aria-labelledby="score-title">
           <h3 id="score-title">Scoreboard</h3>
-          {room.standings && <Scoreboard standings={room.standings} youId={room.youId} />}
+          {room.standings && (
+            <Scoreboard standings={room.standings} youId={room.youId} players={room.players} />
+          )}
         </section>
         {isHost && (
           <button
@@ -139,6 +150,12 @@ export function MatchOverView({ room, actions }: MatchOverViewProps) {
         <>
           <div className="winner-banner card card--tape">
             <p className="winner-banner__kicker">And the winner is…</p>
+            <div className="winner-banner__avatars">
+              {winners.map((w) => {
+                const avatar = room.players.find((p) => p.id === w.playerId)?.avatar;
+                return avatar ? <AvatarBadge key={w.playerId} avatar={avatar} size="medium" /> : null;
+              })}
+            </div>
             <p className="winner-banner__names">
               <span aria-hidden="true">🏆 </span>
               {winners.map((w) => w.nickname).join(' & ') || 'Nobody'}
@@ -148,7 +165,7 @@ export function MatchOverView({ room, actions }: MatchOverViewProps) {
           <div className="results-footer">
             <section className="card" aria-labelledby="final-title">
               <h3 id="final-title">Final scores</h3>
-              <Scoreboard standings={standings} youId={room.youId} />
+              <Scoreboard standings={standings} youId={room.youId} players={room.players} />
             </section>
           </div>
           {room.competitive && room.competitive.highlights.length > 0 && (

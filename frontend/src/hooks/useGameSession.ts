@@ -9,6 +9,7 @@ import {
   loadRoomCode,
   normalizeNickname,
   saveGuest,
+  saveProfile,
   saveRoomCode,
 } from '../lib/identity';
 import type { Composition, Guest, RoomSettings, RoomState } from '../lib/types';
@@ -29,8 +30,8 @@ export interface GameSession extends GameActions {
   guest: Guest | null;
   room: RoomState | null;
   status: ConnectionStatus;
-  createRoom: (nickname: string) => Promise<void>;
-  joinRoom: (nickname: string, code: string) => Promise<void>;
+  createRoom: (nickname: string, avatar: string) => Promise<void>;
+  joinRoom: (nickname: string, avatar: string, code: string) => Promise<void>;
 }
 
 /**
@@ -109,14 +110,15 @@ export function useGameSession(): GameSession {
   );
 
   const ensureGuest = useCallback(
-    async (nickname: string): Promise<Guest> => {
+    async (nickname: string, avatar: string): Promise<Guest> => {
       const wanted = normalizeNickname(nickname);
+      saveProfile({ nickname: wanted, avatar });
       const current = guestRef.current;
-      if (current && current.nickname === wanted) return current;
+      if (current && current.nickname === wanted && current.avatar === avatar) return current;
 
       if (current) {
         try {
-          const renamed = await api.renameGuest(current.token, wanted);
+          const renamed = await api.updateGuest(current.token, wanted, avatar);
           storeGuest(renamed);
           return renamed;
         } catch (error) {
@@ -125,7 +127,7 @@ export function useGameSession(): GameSession {
         }
       }
 
-      const created = await api.createGuest(wanted);
+      const created = await api.createGuest(wanted, avatar);
       storeGuest(created);
       return created;
     },
@@ -133,8 +135,8 @@ export function useGameSession(): GameSession {
   );
 
   const createRoom = useCallback(
-    async (nickname: string) => {
-      const me = await ensureGuest(nickname);
+    async (nickname: string, avatar: string) => {
+      const me = await ensureGuest(nickname, avatar);
       const summary = await api.createRoom(me.token);
       await enterRoom(summary.code);
     },
@@ -142,8 +144,8 @@ export function useGameSession(): GameSession {
   );
 
   const joinRoom = useCallback(
-    async (nickname: string, code: string) => {
-      const me = await ensureGuest(nickname);
+    async (nickname: string, avatar: string, code: string) => {
+      const me = await ensureGuest(nickname, avatar);
       await api.joinRoom(me.token, code);
       await enterRoom(code);
     },
