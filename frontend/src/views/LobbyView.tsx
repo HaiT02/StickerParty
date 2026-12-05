@@ -352,6 +352,14 @@ function SettingsForm({ settings, isHost, onChange }: SettingsFormProps) {
             </label>
           )}
         </div>
+        <label className="check settings__check">
+          <input
+            type="checkbox"
+            checked={settings.allowCustomStickers}
+            onChange={(e) => update({ allowCustomStickers: e.target.checked })}
+          />{' '}
+          Allow players&apos; own stickers and GIFs
+        </label>
       </fieldset>
     </div>
   );

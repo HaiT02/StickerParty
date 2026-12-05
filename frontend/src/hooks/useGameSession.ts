@@ -4,6 +4,7 @@ import { useToasts } from '../components/Toasts';
 import { ApiError, api } from '../lib/api';
 import { createGameConnection, hubErrorMessage, ROOM_STATE_EVENT } from '../lib/hub';
 import {
+  clearGuest,
   clearRoomCode,
   loadGuest,
   loadRoomCode,
@@ -32,6 +33,10 @@ export interface GameSession extends GameActions {
   status: ConnectionStatus;
   createRoom: (nickname: string, avatar: string) => Promise<void>;
   joinRoom: (nickname: string, avatar: string, code: string) => Promise<void>;
+  /** Use a session from logging in or creating an account. */
+  signIn: (session: Guest) => void;
+  /** Log out; the next room is played as a new guest. */
+  signOut: () => void;
 }
 
 /**
@@ -183,12 +188,20 @@ export function useGameSession(): GameSession {
     enterRoom(code).catch(() => clearRoomCode());
   }, [enterRoom]);
 
+  const signOut = useCallback(() => {
+    clearGuest();
+    guestRef.current = null;
+    setGuest(null);
+  }, []);
+
   return {
     guest,
     room,
     status,
     createRoom,
     joinRoom,
+    signIn: storeGuest,
+    signOut,
     leaveRoom,
     updateSettings: async (settings) => void (await invoke('UpdateSettings', settings)),
     startMatch: async () => void (await invoke('StartMatch')),

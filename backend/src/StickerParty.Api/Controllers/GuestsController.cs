@@ -46,6 +46,6 @@ public sealed class GuestsController(IGameArchive archive, GuestTokenService tok
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Guest not found. Create a new guest instead.");
         }
 
-        return Ok(tokens.Issue(userId, nickname, avatar));
+        return Ok(tokens.Issue(userId, nickname, avatar, User.GetUsername()));
     }
 }

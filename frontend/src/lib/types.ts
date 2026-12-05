@@ -31,6 +31,8 @@ export interface RoomSettings {
   creationSeconds: number;
   votingSeconds: number;
   maxPlayers: number;
+  /** Whether players may use pictures they uploaded themselves. */
+  allowCustomStickers: boolean;
 }
 
 export interface Player {
@@ -115,13 +117,49 @@ export interface RoomState {
   standings: Standing[] | null;
 }
 
+/** The signed-in player: a guest, or an account when `username` is set. */
 export interface Guest {
   userId: string;
   nickname: string;
   avatar: string;
   token: string;
   expiresAt: string;
+  username?: string | null;
 }
+
+export interface PlayerStats {
+  matchesPlayed: number;
+  wins: number;
+  totalPoints: number;
+}
+
+export interface Account {
+  userId: string;
+  username: string;
+  nickname: string;
+  avatar: string;
+  createdAt: string;
+  stats: PlayerStats;
+}
+
+/** A picture a player uploaded. `stickerId` (custom:…) is what compositions use. */
+export interface ImageUpload {
+  imageId: string;
+  stickerId: string;
+  url: string;
+}
+
+/** A custom sticker saved to an account. */
+export interface SavedSticker extends ImageUpload {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 20;
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
 
 export interface RoomSummary {
   code: string;

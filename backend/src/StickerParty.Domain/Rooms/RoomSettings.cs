@@ -7,7 +7,8 @@ public enum GameMode
 }
 
 /// <summary>Host-controlled match settings. Locked while a match is running.</summary>
-public sealed record RoomSettings(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers)
+/// <param name="AllowCustomStickers">Whether players may use pictures they uploaded themselves.</param>
+public sealed record RoomSettings(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers, bool AllowCustomStickers = true)
 {
     public const int MinRounds = 1;
     public const int MaxRounds = 10;

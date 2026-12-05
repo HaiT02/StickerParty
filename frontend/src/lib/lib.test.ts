@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { describeProblem } from './api';
 import { hubErrorMessage } from './hub';
 import { isValidRoomCode, normalizeNickname, normalizeRoomCode, roomCodeFromLocation } from './identity';
+import { customStickerUrl, isCustomStickerId, lookupSticker, nameFromFile } from './customStickers';
 import { clockOffset, formatSeconds, secondsLeft } from './time';
 
 describe('time', () => {
@@ -55,5 +56,26 @@ describe('error messages', () => {
     ).toBe('Too long');
     expect(describeProblem({ title: 'This room is full.' }, 409)).toBe('This room is full.');
     expect(describeProblem(null, 429)).toMatch(/too many requests/i);
+  });
+});
+
+describe('custom stickers', () => {
+  const byId = new Map([
+    ['cat', { id: 'cat', name: 'Cat', category: 'Animals', assetPath: '/stickers/cat.svg', emoji: null }],
+  ]);
+
+  it('finds built-in stickers and draws uploaded ones from the server', () => {
+    const id = 'custom:3f2b9c1d4e5f60718293a4b5c6d7e8f9';
+
+    expect(lookupSticker(byId, 'cat')?.name).toBe('Cat');
+    expect(isCustomStickerId(id)).toBe(true);
+    expect(lookupSticker(byId, id)?.assetPath).toBe('/api/images/3f2b9c1d4e5f60718293a4b5c6d7e8f9');
+    expect(customStickerUrl(id)).toBe('/api/images/3f2b9c1d4e5f60718293a4b5c6d7e8f9');
+    expect(lookupSticker(byId, 'not-a-sticker')).toBeUndefined();
+  });
+
+  it('suggests a name from the file name', () => {
+    expect(nameFromFile('grumpy_cat-face.png')).toBe('grumpy cat face');
+    expect(nameFromFile('.gif')).toBe('My sticker');
   });
 });

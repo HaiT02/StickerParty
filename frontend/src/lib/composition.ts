@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { lookupSticker } from './customStickers';
 import type { Composition, CompositionItem, Sticker } from './types';
 
 /** Shared positioning so the editor and the read-only view render identically. */
@@ -17,7 +18,7 @@ export function describeComposition(composition: Composition, byId: Map<string, 
   if (composition.items.length === 0) return 'An empty page';
   const stickers = composition.items
     .filter((item) => item.kind === 'sticker')
-    .map((item) => byId.get(item.stickerId ?? '')?.name ?? 'sticker');
+    .map((item) => lookupSticker(byId, item.stickerId)?.name ?? 'sticker');
   const texts = composition.items.filter((item) => item.kind === 'text').map((item) => `"${item.text}"`);
   const parts = [];
   if (stickers.length > 0) parts.push(`stickers: ${stickers.join(', ')}`);

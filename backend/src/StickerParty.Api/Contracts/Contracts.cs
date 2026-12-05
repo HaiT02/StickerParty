@@ -14,7 +14,27 @@ public sealed record CreateGuestRequest(
     [Required, StringLength(Nickname.MaxLength * 2)] string Nickname,
     [StringLength(Avatar.MaxLength)] string? Avatar = null);
 
-public sealed record GuestResponse(Guid UserId, string Nickname, string Avatar, string Token, DateTimeOffset ExpiresAt);
+/// <summary>A signed-in player. <paramref name="Username"/> is null for guests.</summary>
+public sealed record GuestResponse(Guid UserId, string Nickname, string Avatar, string Token, DateTimeOffset ExpiresAt, string? Username = null);
+
+public sealed record CreateAccountRequest(
+    [Required, StringLength(Username.MaxLength)] string Username,
+    [Required, StringLength(Password.MaxLength)] string Password,
+    [StringLength(Nickname.MaxLength * 2)] string? Nickname = null,
+    [StringLength(Avatar.MaxLength)] string? Avatar = null);
+
+public sealed record LoginRequest(
+    [Required, StringLength(Username.MaxLength * 2)] string Username,
+    [Required, StringLength(Password.MaxLength)] string Password);
+
+/// <summary>An uploaded picture. <paramref name="StickerId"/> is what compositions use to place it.</summary>
+public sealed record ImageUploadResponse(Guid ImageId, string StickerId, string Url);
+
+public sealed record SavedStickerResponse(Guid Id, Guid ImageId, string StickerId, string Name, string Url, DateTimeOffset CreatedAt);
+
+public sealed record PlayerStatsDto(int MatchesPlayed, int Wins, int TotalPoints);
+
+public sealed record AccountResponse(Guid UserId, string Username, string Nickname, string Avatar, DateTimeOffset CreatedAt, PlayerStatsDto Stats);
 
 public sealed record RoomSummaryResponse(string Code, int PlayerCount, int MaxPlayers, RoomPhase Phase, bool IsJoinable);
 
@@ -40,12 +60,12 @@ public sealed record MatchSummaryResponse(Guid MatchId, GameMode Mode, int Round
 
 // ------------------------------------------------------------------ real-time (SignalR)
 
-public sealed record RoomSettingsDto(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers)
+public sealed record RoomSettingsDto(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers, bool AllowCustomStickers = true)
 {
     public static RoomSettingsDto From(RoomSettings settings) =>
-        new(settings.Mode, settings.Rounds, settings.CreationSeconds, settings.VotingSeconds, settings.MaxPlayers);
+        new(settings.Mode, settings.Rounds, settings.CreationSeconds, settings.VotingSeconds, settings.MaxPlayers, settings.AllowCustomStickers);
 
-    public RoomSettings ToDomain() => new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers);
+    public RoomSettings ToDomain() => new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers);
 }
 
 public sealed record PlayerDto(

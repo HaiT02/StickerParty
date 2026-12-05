@@ -13,7 +13,10 @@ public static class GameRuleStatusCodes
         ErrorCodes.RoomNotFound => StatusCodes.Status404NotFound,
         ErrorCodes.NotHost => StatusCodes.Status403Forbidden,
         ErrorCodes.RoomFull or ErrorCodes.MatchInProgress or ErrorCodes.NicknameTaken or
-            ErrorCodes.WrongPhase or ErrorCodes.AlreadySubmitted or ErrorCodes.AlreadyVoted => StatusCodes.Status409Conflict,
+            ErrorCodes.WrongPhase or ErrorCodes.AlreadySubmitted or ErrorCodes.AlreadyVoted or
+            ErrorCodes.UsernameTaken or ErrorCodes.AlreadyHasAccount or ErrorCodes.StickerLibraryFull => StatusCodes.Status409Conflict,
+        ErrorCodes.AccountRequired => StatusCodes.Status403Forbidden,
+        ErrorCodes.InvalidCredentials => StatusCodes.Status401Unauthorized,
         _ => StatusCodes.Status400BadRequest,
     };
 }

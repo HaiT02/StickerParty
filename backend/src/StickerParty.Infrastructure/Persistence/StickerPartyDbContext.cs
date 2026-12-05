@@ -25,6 +25,10 @@ public sealed class StickerPartyDbContext(DbContextOptions<StickerPartyDbContext
 
     public DbSet<StickerAssetEntity> StickerAssets => Set<StickerAssetEntity>();
 
+    public DbSet<UploadedImageEntity> UploadedImages => Set<UploadedImageEntity>();
+
+    public DbSet<SavedStickerEntity> SavedStickers => Set<SavedStickerEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<UserEntity>(user =>
@@ -32,6 +36,30 @@ public sealed class StickerPartyDbContext(DbContextOptions<StickerPartyDbContext
             user.ToTable("Users");
             user.Property(u => u.Nickname).HasMaxLength(Nickname.MaxLength).IsRequired();
             user.Property(u => u.Avatar).HasMaxLength(Avatar.MaxLength).IsRequired().HasDefaultValue("cat");
+            user.Property(u => u.Username).HasMaxLength(Username.MaxLength);
+            user.Property(u => u.NormalizedUsername).HasMaxLength(Username.MaxLength);
+            user.Property(u => u.PasswordHash).HasMaxLength(256);
+            user.HasIndex(u => u.NormalizedUsername).IsUnique();
+        });
+
+        modelBuilder.Entity<UploadedImageEntity>(image =>
+        {
+            image.ToTable("UploadedImages");
+            image.Property(i => i.ContentType).HasMaxLength(32).IsRequired();
+            image.Property(i => i.Data).IsRequired();
+            image.Property(i => i.Sha256).HasMaxLength(64).IsRequired();
+            image.HasIndex(i => new { i.OwnerUserId, i.Sha256 }).IsUnique();
+            image.HasOne<UserEntity>().WithMany().HasForeignKey(i => i.OwnerUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SavedStickerEntity>(sticker =>
+        {
+            sticker.ToTable("SavedStickers");
+            sticker.Property(s => s.Name).HasMaxLength(CustomImage.MaxNameLength).IsRequired();
+            sticker.HasIndex(s => new { s.UserId, s.CreatedAt });
+            sticker.HasOne<UserEntity>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            // Restrict: a picture used in a saved sticker is not deleted underneath it.
+            sticker.HasOne(s => s.Image).WithMany().HasForeignKey(s => s.ImageId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<GameRoomEntity>(room =>

@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import { AccountMenu } from '../components/AccountMenu';
 import { AvatarPicker } from '../components/AvatarPicker';
 import { Logo } from '../components/Decorations';
 import { HowToPlay } from '../components/HowToPlay';
@@ -6,7 +7,7 @@ import { SiteMenu } from '../components/SiteMenu';
 import { TabPanel, Tabs } from '../components/Tabs';
 import { useAvatars } from '../hooks/useAvatars';
 import { isValidRoomCode, normalizeNickname, normalizeRoomCode } from '../lib/identity';
-import { NICKNAME_MAX_LENGTH, ROOM_CODE_LENGTH } from '../lib/types';
+import { NICKNAME_MAX_LENGTH, ROOM_CODE_LENGTH, type Guest } from '../lib/types';
 
 interface StartViewProps {
   initialNickname?: string;
@@ -14,6 +15,10 @@ interface StartViewProps {
   invitedCode?: string | null;
   onCreate: (nickname: string, avatar: string) => Promise<void>;
   onJoin: (nickname: string, avatar: string, code: string) => Promise<void>;
+  /** The current player, if any; an account when it has a user name. */
+  guest?: Guest | null;
+  onSignIn?: (session: Guest) => void;
+  onSignOut?: () => void;
 }
 
 type Mode = 'host' | 'join';
@@ -26,6 +31,9 @@ export function StartView({
   invitedCode = null,
   onCreate,
   onJoin,
+  guest = null,
+  onSignIn = () => {},
+  onSignOut = () => {},
 }: StartViewProps) {
   const avatars = useAvatars();
   const [mode, setMode] = useState<Mode>(invitedCode ? 'join' : 'host');
@@ -91,13 +99,32 @@ export function StartView({
 
   return (
     <div className="start">
-      <SiteMenu className="start__site-bar" />
+      <SiteMenu
+        className="start__site-bar"
+        guest={guest}
+        actions={
+          <AccountMenu
+            guest={guest}
+            nickname={nickname}
+            avatar={avatar}
+            onSignIn={(session) => {
+              // Logging in brings the account's name and character to the form.
+              setNickname(session.nickname);
+              setChosenAvatar(session.avatar);
+              onSignIn(session);
+            }}
+            onSignOut={onSignOut}
+          />
+        }
+      />
 
       <div className="start__hero">
         <h1>
           <Logo size="large" />
         </h1>
-        <p className="start__tagline">Make silly sticker art with friends. No accounts, no downloads.</p>
+        <p className="start__tagline">
+          Make silly sticker art with friends. Play as a guest or with an account, no downloads.
+        </p>
       </div>
 
       <div className="start__layout">

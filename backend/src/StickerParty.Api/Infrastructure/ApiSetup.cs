@@ -22,6 +22,9 @@ public static class JsonConfig
 public static class RateLimitPolicies
 {
     public const string Strict = "strict";
+
+    /// <summary>Picture uploads: a few per minute is plenty for real players.</summary>
+    public const string Uploads = "uploads";
 }
 
 public sealed class RateLimitingOptions
@@ -33,6 +36,9 @@ public sealed class RateLimitingOptions
 
     [Range(1, 3600)]
     public int WindowSeconds { get; init; } = 60;
+
+    [Range(1, 10_000)]
+    public int UploadPermitLimit { get; init; } = 30;
 }
 
 public static class RateLimitingSetup
@@ -56,6 +62,18 @@ public static class RateLimitingSetup
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = options.PermitLimit,
+                        Window = TimeSpan.FromSeconds(options.WindowSeconds),
+                        QueueLimit = 0,
+                    });
+            });
+            limiter.AddPolicy(RateLimitPolicies.Uploads, context =>
+            {
+                var options = context.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = options.UploadPermitLimit,
                         Window = TimeSpan.FromSeconds(options.WindowSeconds),
                         QueueLimit = 0,
                     });
@@ -85,7 +103,7 @@ public static class SecurityHeaders
             headers.XFrameOptions = "DENY";
             headers["Referrer-Policy"] = "no-referrer";
             headers.ContentSecurityPolicy =
-                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+                "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
                 "font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'";
             await next();
         });

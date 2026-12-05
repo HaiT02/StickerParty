@@ -3,6 +3,7 @@ using StickerParty.Domain.Matches;
 using StickerParty.Domain.Players;
 using StickerParty.Domain.Prompts;
 using StickerParty.Domain.Scoring;
+using StickerParty.Domain.Stickers;
 
 namespace StickerParty.Domain.Rooms;
 
@@ -280,6 +281,11 @@ public sealed class GameRoom
         if (composition.IsEmpty)
         {
             throw new GameRuleException(ErrorCodes.InvalidComposition, "Add at least one sticker or some text before submitting.");
+        }
+
+        if (!Settings.AllowCustomStickers && composition.Items.Any(item => CustomImage.TryParseStickerId(item.StickerId, out _)))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "The host has turned off custom stickers in this room.");
         }
 
         var match = CurrentMatch!;

@@ -16,6 +16,9 @@ public static class GuestClaims
     public const string UserId = "sub";
     public const string Nickname = "name";
     public const string Avatar = "avatar";
+
+    /// <summary>Only present for players who are logged in to an account.</summary>
+    public const string Username = "username";
 }
 
 public sealed class JwtOptions
@@ -39,12 +42,12 @@ public sealed class JwtOptions
     public SymmetricSecurityKey CreateSigningKey() => new(Encoding.UTF8.GetBytes(SigningKey));
 }
 
-/// <summary>Issues signed JWTs for guest players (no passwords or accounts).</summary>
+/// <summary>Issues signed JWTs for players, both guests and logged-in accounts.</summary>
 public sealed class GuestTokenService(IOptions<JwtOptions> options, TimeProvider time)
 {
     private readonly JsonWebTokenHandler _handler = new();
 
-    public GuestResponse Issue(Guid userId, string nickname, string avatar)
+    public GuestResponse Issue(Guid userId, string nickname, string avatar, string? username = null)
     {
         var jwt = options.Value;
         var now = time.GetUtcNow();
@@ -57,16 +60,22 @@ public sealed class GuestTokenService(IOptions<JwtOptions> options, TimeProvider
             IssuedAt = now.UtcDateTime,
             NotBefore = now.UtcDateTime,
             Expires = expiresAt.UtcDateTime,
-            Subject = new ClaimsIdentity(
-            [
-                new Claim(GuestClaims.UserId, userId.ToString()),
-                new Claim(GuestClaims.Nickname, nickname),
-                new Claim(GuestClaims.Avatar, avatar),
-            ]),
+            Subject = new ClaimsIdentity(Claims(userId, nickname, avatar, username)),
             SigningCredentials = new SigningCredentials(jwt.CreateSigningKey(), SecurityAlgorithms.HmacSha256),
         });
 
-        return new GuestResponse(userId, nickname, avatar, token, expiresAt);
+        return new GuestResponse(userId, nickname, avatar, token, expiresAt, username);
+    }
+
+    private static IEnumerable<Claim> Claims(Guid userId, string nickname, string avatar, string? username)
+    {
+        yield return new Claim(GuestClaims.UserId, userId.ToString());
+        yield return new Claim(GuestClaims.Nickname, nickname);
+        yield return new Claim(GuestClaims.Avatar, avatar);
+        if (username is not null)
+        {
+            yield return new Claim(GuestClaims.Username, username);
+        }
     }
 }
 
@@ -86,6 +95,9 @@ public static class ClaimsPrincipalExtensions
             ? id
             : throw new InvalidOperationException("The authenticated user has no valid id claim.");
     }
+
+    /// <summary>The account's user name, or null for guests.</summary>
+    public static string? GetUsername(this ClaimsPrincipal principal) => principal.FindFirst(GuestClaims.Username)?.Value;
 
     public static string GetNickname(this ClaimsPrincipal principal) =>
         principal.FindFirst(GuestClaims.Nickname)?.Value ?? "Player";
@@ -108,6 +120,7 @@ public static class GuestAuthenticationExtensions
             .ValidateOnStart();
 
         services.AddSingleton<GuestTokenService>();
+        services.AddSingleton<AccountPasswords>();
         services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();

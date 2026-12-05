@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using StickerParty.Api.Auth;
 using StickerParty.Api.Contracts;
+using StickerParty.Domain.Abstractions;
 using StickerParty.Domain.Compositions;
 using StickerParty.Domain.Rooms;
 using StickerParty.Domain.Stickers;
@@ -14,7 +15,7 @@ namespace StickerParty.Api.Realtime;
 /// Server → client event: <c>roomState</c> (<see cref="RoomStateDto"/>).
 /// </summary>
 [Authorize]
-public sealed class GameHub(RoomService rooms) : Hub
+public sealed class GameHub(RoomService rooms, ICustomStickerStore customStickers) : Hub
 {
     private Guid UserId => Context.User!.GetUserId();
 
@@ -42,11 +43,24 @@ public sealed class GameHub(RoomService rooms) : Hub
         return rooms.ActAsync(userId, (room, now) => room.StartMatch(userId, now));
     }
 
-    public Task SubmitComposition(Composition composition)
+    public async Task SubmitComposition(Composition composition)
     {
         var userId = UserId;
-        var clean = Composition.Sanitize(composition, StickerCatalog.Contains);
-        return rooms.ActAsync(userId, (room, now) => room.Submit(userId, clean, now));
+
+        // Custom stickers point at uploaded pictures; look them all up in one query.
+        var customIds = (composition?.Items ?? [])
+            .Select(item => CustomImage.TryParseStickerId(item?.StickerId, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .Take(Composition.MaxItems)
+            .ToList();
+        var existing = await customStickers.FindExistingImagesAsync(customIds, Context.ConnectionAborted);
+
+        var clean = Composition.Sanitize(
+            composition,
+            stickerId => StickerCatalog.Contains(stickerId) ||
+                (CustomImage.TryParseStickerId(stickerId, out var imageId) && existing.Contains(imageId)));
+        await rooms.ActAsync(userId, (room, now) => room.Submit(userId, clean, now));
     }
 
     public Task CastVote(Guid submissionId)

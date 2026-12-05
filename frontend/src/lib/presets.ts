@@ -1,6 +1,6 @@
 import type { RoomSettings } from './types';
 
-export type PresetSettings = Omit<RoomSettings, 'maxPlayers'>;
+export type PresetSettings = Omit<RoomSettings, 'maxPlayers' | 'allowCustomStickers'>;
 
 export interface Preset {
   id: string;
@@ -70,5 +70,9 @@ export function findPreset(settings: RoomSettings): Preset | undefined {
 }
 
 export function applyPreset(settings: RoomSettings, preset: Preset): RoomSettings {
-  return { ...preset.settings, maxPlayers: settings.maxPlayers };
+  return {
+    ...preset.settings,
+    maxPlayers: settings.maxPlayers,
+    allowCustomStickers: settings.allowCustomStickers,
+  };
 }

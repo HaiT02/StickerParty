@@ -5,7 +5,9 @@ All JSON uses camelCase; enums are camelCase strings (`"competitive"`, `"voting"
 
 ## Authentication
 
-`POST /api/guests` returns a signed JWT for a guest. Send it as `Authorization: Bearer <token>` to REST endpoints.
+`POST /api/guests` returns a signed JWT for a guest, and `POST /api/accounts` or `POST /api/accounts/login` one for
+an account. Send it as `Authorization: Bearer <token>` to REST endpoints. Account tokens also carry a `username`
+claim, and every response that hands out a token includes `username` (null for guests).
 The SignalR client sends it as the `access_token` query parameter, which the server only accepts on `/hubs/*`
 (WebSockets cannot set headers). The token's `sub` claim is the player id.
 
@@ -15,6 +17,14 @@ The SignalR client sends it as the `access_token` query parameter, which the ser
 | ------ | ---------------------------- | ---- | ----------------------------------------------------------------- | ------- |
 | POST   | `/api/guests`                | –    | Create a guest `{ nickname, avatar? }` → `{ userId, nickname, avatar, token, expiresAt }`. Rate limited. | 201 |
 | PUT    | `/api/guests/me`             | yes  | Change nickname and/or avatar, returns a new token.               | 200     |
+| POST   | `/api/accounts`              | optional | Create an account `{ username, password, nickname?, avatar? }`. Called with a guest token, that guest becomes the account and keeps its history. Rate limited. | 201 |
+| POST   | `/api/accounts/login`        | –    | Log in `{ username, password }` (user name is case-insensitive). Rate limited. | 200 |
+| GET    | `/api/accounts/me`           | account | `{ userId, username, nickname, avatar, createdAt, stats: { matchesPlayed, wins, totalPoints } }`. 404 for guests. | 200 |
+| GET    | `/api/accounts/me/stickers`  | account | The account's saved custom stickers.                          | 200     |
+| POST   | `/api/accounts/me/stickers`  | account | Multipart `file` (+ `name`): upload a picture and save it to the account. | 201 |
+| DELETE | `/api/accounts/me/stickers/{id}` | account | Remove a sticker from the library (the picture stays for old matches). | 204 |
+| POST   | `/api/images`                | yes  | Multipart `file`: upload a picture to use in a game → `{ imageId, stickerId, url }`. PNG, JPEG, GIF or WebP, max 2 MB and 2048 × 2048 px. Rate limited. | 201 |
+| GET    | `/api/images/{id}`           | –    | The picture, cached for a year, served with a sandboxing CSP.     | 200     |
 | GET    | `/api/avatars`               | –    | Characters to pick from: `[{ id, name, assetPath }]`.             | 200     |
 | POST   | `/api/rooms`                 | yes  | Create a room; the caller becomes host. Rate limited.             | 201     |
 | GET    | `/api/rooms/{code}`          | –    | Room summary `{ code, playerCount, maxPlayers, phase, isJoinable }`. | 200  |
@@ -48,7 +58,15 @@ sent to the first contributor and during the reveal.
 
 | `code`                | HTTP | Meaning                                         |
 | --------------------- | ---- | ----------------------------------------------- |
-| `invalid_nickname`    | 400  | Empty, too long (20+) or contains control characters |
+| `invalid_nickname`    | 400  | Empty, too long (20+), contains control characters, or caught by the name filter |
+| `invalid_username`    | 400  | Not 3–20 characters of A–Z, digits, `_` and `-`, or caught by the name filter |
+| `invalid_password`    | 400  | Shorter than 8 or longer than 128 characters     |
+| `invalid_image`       | 400  | Not a PNG, JPEG, GIF or WebP, or too big         |
+| `invalid_credentials` | 401  | Wrong user name or password (same answer for both) |
+| `account_required`    | 403  | Sticker libraries are for accounts; guests keep theirs in the browser |
+| `username_taken`      | 409  | Another account has that user name               |
+| `already_has_account` | 409  | The caller is already logged in to an account    |
+| `sticker_library_full`| 409  | An account keeps at most 60 custom stickers      |
 | `invalid_avatar`      | 400  | Not one of the characters from `/api/avatars`   |
 | `invalid_room_code`   | 400  | Not 5 characters from the room-code alphabet    |
 | `invalid_settings`    | 400  | A setting is outside its allowed range          |

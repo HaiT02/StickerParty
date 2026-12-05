@@ -15,6 +15,7 @@ import {
   type EditorState,
 } from './compositionReducer';
 import { StickerPalette } from './StickerPalette';
+import { lookupSticker } from '../lib/customStickers';
 import { playSound } from '../lib/sound';
 
 const TEXT_COLORS = [
@@ -51,13 +52,21 @@ interface StickerEditorProps {
   disabled?: boolean;
   /** Shown above the canvas, e.g. the round prompt. */
   label: string;
+  /** The host can turn off players' own pictures for the room. */
+  allowCustomStickers?: boolean;
 }
 
 /**
  * The creation canvas. Everything that can be done with the mouse or touch also
  * works with the keyboard (arrow keys, +/-, Q/E, Delete) and the toolbar buttons.
  */
-export function StickerEditor({ state, dispatch, disabled = false, label }: StickerEditorProps) {
+export function StickerEditor({
+  state,
+  dispatch,
+  disabled = false,
+  label,
+  allowCustomStickers = true,
+}: StickerEditorProps) {
   const { byId } = useStickers();
   const stageRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -193,7 +202,7 @@ export function StickerEditor({ state, dispatch, disabled = false, label }: Stic
   const itemName = (item: CompositionItem) =>
     item.kind === 'text'
       ? `Text "${item.text}"`
-      : `${byId.get(item.stickerId ?? '')?.name ?? 'Sticker'} sticker`;
+      : `${lookupSticker(byId, item.stickerId)?.name ?? 'Sticker'} sticker`;
 
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Ctrl+Z from focused children
@@ -236,7 +245,10 @@ export function StickerEditor({ state, dispatch, disabled = false, label }: Stic
                 onPointerMove={onPointerMove}
                 onPointerUp={endGesture}
               >
-                <ItemContent item={item} sticker={item.stickerId ? byId.get(item.stickerId) : undefined} />
+                <ItemContent
+                  item={item}
+                  sticker={item.stickerId ? lookupSticker(byId, item.stickerId) : undefined}
+                />
                 {isSelected && !disabled && (
                   <>
                     <span
@@ -387,7 +399,7 @@ export function StickerEditor({ state, dispatch, disabled = false, label }: Stic
           </button>
         </form>
 
-        <StickerPalette onPick={addSticker} disabled={disabled || full} />
+        <StickerPalette onPick={addSticker} disabled={disabled || full} allowCustom={allowCustomStickers} />
       </div>
     </div>
   );

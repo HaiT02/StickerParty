@@ -49,6 +49,8 @@ public static class DependencyInjection
 
         services.AddScoped<IGameArchive, GameArchive>();
         services.AddScoped<IStickerLibrary, StickerLibrary>();
+        services.AddScoped<IAccountStore, AccountStore>();
+        services.AddScoped<ICustomStickerStore, CustomStickerStore>();
 
         return services;
     }

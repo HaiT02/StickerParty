@@ -9,6 +9,19 @@ public class CompetitiveMatchTests
     private static readonly RoomSettings OneRound = RoomSettings.Default with { Rounds = 1, CreationSeconds = 60, VotingSeconds = 20 };
 
     [Fact]
+    public void Custom_stickers_can_be_turned_off_by_the_host()
+    {
+        var (test, players) = TestRoom.WithPlayers(1, RoomSettings.Default with { AllowCustomStickers = false });
+        test.Start();
+        var custom = TestRoom.Drawing(StickerParty.Domain.Stickers.CustomImage.StickerIdFor(Guid.NewGuid()));
+
+        var ex = Assert.Throws<GameRuleException>(() => test.Room.Submit(players[1], custom, test.Now));
+
+        Assert.Equal(ErrorCodes.InvalidComposition, ex.Code);
+        test.Room.Submit(players[1], TestRoom.Drawing("cat"), test.Now);
+    }
+
+    [Fact]
     public void Only_host_can_start()
     {
         var (test, players) = TestRoom.WithPlayers(1);

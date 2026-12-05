@@ -168,6 +168,35 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                     b.ToTable("RoomPlayers", (string)null);
                 });
 
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.SavedStickerEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImageId");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("SavedStickers", (string)null);
+                });
+
             modelBuilder.Entity("StickerParty.Infrastructure.Persistence.StickerAssetEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -690,6 +719,40 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                     b.ToTable("Submissions", (string)null);
                 });
 
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.UploadedImageEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "Sha256")
+                        .IsUnique();
+
+                    b.ToTable("UploadedImages", (string)null);
+                });
+
             modelBuilder.Entity("StickerParty.Infrastructure.Persistence.UserEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -711,7 +774,22 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("NormalizedUsername")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("NormalizedUsername")
+                        .IsUnique();
 
                     b.ToTable("Users", (string)null);
                 });
@@ -802,6 +880,23 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.SavedStickerEntity", b =>
+                {
+                    b.HasOne("StickerParty.Infrastructure.Persistence.UploadedImageEntity", "Image")
+                        .WithMany()
+                        .HasForeignKey("ImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StickerParty.Infrastructure.Persistence.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Image");
+                });
+
             modelBuilder.Entity("StickerParty.Infrastructure.Persistence.SubmissionEntity", b =>
                 {
                     b.HasOne("StickerParty.Infrastructure.Persistence.MatchEntity", null)
@@ -813,6 +908,15 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                     b.HasOne("StickerParty.Infrastructure.Persistence.UserEntity", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.UploadedImageEntity", b =>
+                {
+                    b.HasOne("StickerParty.Infrastructure.Persistence.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -1,22 +1,35 @@
 import { useId, useMemo, useState } from 'react';
+import { MyStickers } from '../components/MyStickers';
+import { useCustomStickers } from '../hooks/useCustomStickers';
 import { useStickers } from '../hooks/useStickers';
+import { customStickerUrl } from '../lib/customStickers';
+import { loadGuest } from '../lib/identity';
 import type { Sticker } from '../lib/types';
 
 interface StickerPaletteProps {
   onPick: (sticker: Sticker) => void;
   disabled?: boolean;
+  /** Show the player's own stickers (the host can turn them off). */
+  allowCustom?: boolean;
 }
 
 const ALL = 'All';
+const MINE = 'My stickers';
 
 /** Searchable sticker library. Clicking (or Enter/Space) adds a sticker to the canvas. */
-export function StickerPalette({ onPick, disabled = false }: StickerPaletteProps) {
+export function StickerPalette({ onPick, disabled = false, allowCustom = true }: StickerPaletteProps) {
   const { stickers, loading, error } = useStickers();
+  // The player cannot log in or out during a game, so the identity is read once.
+  const [guest] = useState(loadGuest);
+  const custom = useCustomStickers(guest);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(ALL);
   const searchId = useId();
 
-  const categories = useMemo(() => [ALL, ...new Set(stickers.map((s) => s.category))], [stickers]);
+  const categories = useMemo(
+    () => [ALL, ...(allowCustom ? [MINE] : []), ...new Set(stickers.map((s) => s.category))],
+    [stickers, allowCustom],
+  );
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -58,36 +71,48 @@ export function StickerPalette({ onPick, disabled = false }: StickerPaletteProps
         ))}
       </div>
 
-      {loading && <p className="muted">Loading stickers…</p>}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      {!loading && visible.length === 0 && <p className="muted">No stickers match “{search}”.</p>}
+      {category === MINE && allowCustom ? (
+        <MyStickers
+          stickers={custom}
+          disabled={disabled}
+          onPick={(id, name) =>
+            onPick({ id, name, category: MINE, assetPath: customStickerUrl(id), emoji: null })
+          }
+        />
+      ) : (
+        <>
+          {loading && <p className="muted">Loading stickers…</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          {!loading && visible.length === 0 && <p className="muted">No stickers match “{search}”.</p>}
 
-      <ul className="palette__grid">
-        {visible.map((sticker) => (
-          <li key={sticker.id}>
-            <button
-              type="button"
-              className="palette__sticker"
-              onClick={() => onPick(sticker)}
-              disabled={disabled}
-              aria-label={`Add ${sticker.name}`}
-              title={sticker.name}
-            >
-              {sticker.emoji ? (
-                <span className="palette__emoji" aria-hidden="true">
-                  {sticker.emoji}
-                </span>
-              ) : (
-                <img src={sticker.assetPath ?? ''} alt="" loading="lazy" />
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
+          <ul className="palette__grid">
+            {visible.map((sticker) => (
+              <li key={sticker.id}>
+                <button
+                  type="button"
+                  className="palette__sticker"
+                  onClick={() => onPick(sticker)}
+                  disabled={disabled}
+                  aria-label={`Add ${sticker.name}`}
+                  title={sticker.name}
+                >
+                  {sticker.emoji ? (
+                    <span className="palette__emoji" aria-hidden="true">
+                      {sticker.emoji}
+                    </span>
+                  ) : (
+                    <img src={sticker.assetPath ?? ''} alt="" loading="lazy" />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

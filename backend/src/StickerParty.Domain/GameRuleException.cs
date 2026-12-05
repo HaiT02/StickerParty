@@ -36,4 +36,12 @@ public static class ErrorCodes
     public const string UnknownSubmission = "unknown_submission";
     public const string SelfVote = "self_vote";
     public const string AlreadyVoted = "already_voted";
+    public const string InvalidUsername = "invalid_username";
+    public const string InvalidPassword = "invalid_password";
+    public const string UsernameTaken = "username_taken";
+    public const string InvalidCredentials = "invalid_credentials";
+    public const string AlreadyHasAccount = "already_has_account";
+    public const string AccountRequired = "account_required";
+    public const string InvalidImage = "invalid_image";
+    public const string StickerLibraryFull = "sticker_library_full";
 }

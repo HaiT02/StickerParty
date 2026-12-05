@@ -29,6 +29,11 @@ public static class Nickname
             throw new GameRuleException(ErrorCodes.InvalidNickname, $"The nickname can be at most {MaxLength} characters long.");
         }
 
+        if (!NameFilter.IsAllowed(collapsed))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidNickname, "That nickname is not allowed. Pick something friendlier.");
+        }
+
         return collapsed;
     }
 

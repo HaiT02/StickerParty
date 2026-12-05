@@ -26,6 +26,7 @@ public sealed class StickerPartyFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:StickerParty", $"Data Source={_databasePath}");
         builder.UseSetting("Jwt:SigningKey", "integration-test-signing-key-0123456789abcdef");
         builder.UseSetting("RateLimiting:PermitLimit", "10000");
+        builder.UseSetting("RateLimiting:UploadPermitLimit", "10000");
     }
 
     public async Task<GuestResponse> CreateGuestAsync(string nickname, string? avatar = null)

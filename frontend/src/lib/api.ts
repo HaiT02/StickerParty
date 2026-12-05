@@ -1,4 +1,13 @@
-import type { AvatarOption, Guest, MatchSummary, RoomSummary, Sticker } from './types';
+import type {
+  Account,
+  AvatarOption,
+  Guest,
+  ImageUpload,
+  MatchSummary,
+  RoomSummary,
+  SavedSticker,
+  Sticker,
+} from './types';
 
 /** Error with a readable message taken from the server's problem details. */
 export class ApiError extends Error {
@@ -20,14 +29,16 @@ interface ProblemDetails {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   token?: string;
 }
 
 async function request<T>(path: string, { method = 'GET', body, token }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = body instanceof FormData;
+  // The browser sets the multipart boundary itself for form data.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
@@ -35,7 +46,7 @@ async function request<T>(path: string, { method = 'GET', body, token }: Request
     response = await fetch(path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Could not reach the server. Check your connection and try again.', 0);
@@ -46,7 +57,15 @@ async function request<T>(path: string, { method = 'GET', body, token }: Request
     throw new ApiError(describeProblem(problem, response.status), response.status, problem?.code);
   }
 
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+function pictureForm(picture: Blob, name?: string): FormData {
+  const form = new FormData();
+  form.append('file', picture, 'sticker');
+  if (name !== undefined) form.append('name', name);
+  return form;
 }
 
 export function describeProblem(problem: ProblemDetails | null, status: number): string {
@@ -66,6 +85,33 @@ export const api = {
 
   updateGuest: (token: string, nickname: string, avatar: string) =>
     request<Guest>('/api/guests/me', { method: 'PUT', body: { nickname, avatar }, token }),
+
+  /** With a guest token, the guest becomes the account and keeps their match history. */
+  createAccount: (
+    details: { username: string; password: string; nickname?: string; avatar?: string },
+    guestToken?: string,
+  ) => request<Guest>('/api/accounts', { method: 'POST', body: details, token: guestToken }),
+
+  login: (username: string, password: string) =>
+    request<Guest>('/api/accounts/login', { method: 'POST', body: { username, password } }),
+
+  account: (token: string) => request<Account>('/api/accounts/me', { token }),
+
+  /** Uploads a picture so it can be placed on a canvas and seen by everyone in the room. */
+  uploadImage: (token: string, picture: Blob) =>
+    request<ImageUpload>('/api/images', { method: 'POST', body: pictureForm(picture), token }),
+
+  savedStickers: (token: string) => request<SavedSticker[]>('/api/accounts/me/stickers', { token }),
+
+  saveSticker: (token: string, picture: Blob, name: string) =>
+    request<SavedSticker>('/api/accounts/me/stickers', {
+      method: 'POST',
+      body: pictureForm(picture, name),
+      token,
+    }),
+
+  deleteSticker: (token: string, id: string) =>
+    request<void>(`/api/accounts/me/stickers/${encodeURIComponent(id)}`, { method: 'DELETE', token }),
 
   avatars: () => request<AvatarOption[]>('/api/avatars'),
 

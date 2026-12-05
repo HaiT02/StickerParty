@@ -39,7 +39,7 @@ are skipped.
 ## Database
 
 Tables: `Users`, `GameRooms`, `RoomPlayers`, `Matches`, `MatchRounds`, `MatchParticipants`, `Submissions`,
-`Votes`, `StickerAssets`. Compared with the original plan, three things were added:
+`Votes`, `StickerAssets`, `UploadedImages`, `SavedStickers`. Compared with the original plan, these things were added:
 
 - `MatchRounds` stores each round's prompt and number, so a submission belongs to a round rather than repeating the
   prompt.
@@ -47,6 +47,13 @@ Tables: `Users`, `GameRooms`, `RoomPlayers`, `Matches`, `MatchRounds`, `MatchPar
   standings.
 - `StickerAssets.Emoji` lets the library mix drawn SVG stickers with emoji stickers.
 - `Users.Avatar` stores the character a guest picked on the start screen (one of the drawn stickers).
+- Optional accounts live in the same `Users` table: `Username`, `NormalizedUsername` (unique, for case-insensitive
+  log in) and `PasswordHash`. Guests leave them empty. Creating an account while playing as a guest fills them in
+  for that guest, so the match history is kept.
+- `UploadedImages` holds player pictures (bytes, real content type, SHA-256 so the same picture is stored once per
+  player). `SavedStickers` is an account's library of them. A guest's library is kept in the browser (IndexedDB)
+  instead; a picture is only uploaded when it is placed on a canvas, because the other players must be able to see it.
+  Compositions place an uploaded picture with the sticker id `custom:<image id>`.
 
 Compositions are stored as a JSON document in `Submissions.CompositionJson`: a list of items with sticker id or text, position (0–1 of
 the canvas), scale and rotation. The server sanitises every submission (max 40 items, known stickers only, clamped
@@ -54,8 +61,15 @@ values, max 60 characters of text).
 
 ## Security
 
-- Guest JWTs signed with HMAC-SHA256; the key must come from configuration (user secrets / environment).
-- Rate limiting on guest and room creation.
+- Guest and account JWTs signed with HMAC-SHA256; the key must come from configuration (user secrets / environment).
+- Passwords are hashed with ASP.NET Core Identity's `PasswordHasher` (salted PBKDF2, HMAC-SHA512); old hashes are
+  upgraded on log in. A wrong user name and a wrong password get the same answer and take the same time.
+- Uploaded pictures: only PNG, JPEG, GIF and WebP (no SVG, which can carry scripts). The format and size are read from
+  the file's bytes, not its name; pictures over 2 MB or 2048 × 2048 px are refused. They are served with
+  `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`.
+- Moderation: nicknames and user names go through a word filter (slurs, sexual words and strong swearing in English
+  and Swedish, including tricks like `f.u.c.k` and `b1tch`). The host can turn off players' own pictures for a room.
+- Rate limiting on guest, account, log-in and room creation, and a separate limit for picture uploads.
 - Security headers (CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`).
 - Hidden information (authors during voting, the Telephone prompt) is never sent to clients that may not see it.
 - React escapes all user text; nicknames reject control and formatting characters.

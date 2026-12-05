@@ -9,7 +9,12 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 
 ## Features
 
-- **Guest play** – pick a character and a nickname, no account or password. The choice is remembered on the device.
+- **Guest play or an account** – pick a character and a nickname and play, no account needed. An optional account
+  (user name and password) keeps your name, character, custom stickers and stats on every device.
+- **Your own stickers and GIFs** – upload PNG, JPEG, GIF or WebP pictures and use them in games. Accounts keep them on
+  the server; guests keep them in their own browser.
+- **Keeping it friendly** – nicknames and user names go through a word filter, and the host can turn off players'
+  own pictures for the room.
 - **Private rooms** – 5-character room codes (no ambiguous `0/O/1/I`) and invite links (`/join/K7QXM`).
 - **Host settings** – one-click presets (Classic, Quick round, Speed run, Masterpiece, Telephone, Long distance) or
   custom settings: game mode, rounds (1–10), creation time (30–300 s), voting time (15–120 s), room size (2–12).
@@ -163,6 +168,7 @@ tests, lint, formatting, the hidden-character check and a Docker build.
 | `Jwt:SigningKey`                 | HMAC key for guest tokens, at least 32 chars    | dev-only key in Development |
 | `Jwt:LifetimeHours`              | Guest token lifetime                            | `168`                   |
 | `RateLimiting:PermitLimit`       | Requests per window per IP for guest/room creation | `20` per `60` s      |
+| `RateLimiting:UploadPermitLimit` | Picture uploads per window per IP               | `30` per `60` s         |
 
 Settings can be given as environment variables with `__` instead of `:` (for example `Jwt__SigningKey`). The app
 refuses to start without a valid signing key outside Development.
@@ -171,15 +177,18 @@ refuses to start without a valid signing key outside Development.
 
 - Live rooms are held in memory in a single server process. Scaling to several instances would need a SignalR
   backplane (for example Redis) and shared room state.
-- Guests are identified per browser tab (sessionStorage); there are no permanent accounts.
-- Chat, custom uploads and moderation are out of scope.
+- Guests are identified per browser tab (sessionStorage); accounts stay logged in on the device (localStorage).
+- Tokens are stateless JWTs, so logging out only forgets the token on the device; it is not revoked on the server.
+- Uploaded pictures are not checked automatically for nudity or violence; the host's switch and the name filter are
+  the safeguards. An image moderation service would be the next step.
+- Chat is out of scope.
 
 ## Future work
 
 - More stickers from open-licensed packs (for example Microsoft Fluent Emoji, MIT; OpenMoji, CC BY-SA 4.0 —
   with attribution).
 - Animated stickers through the GIPHY or KLIPY APIs via a server-side proxy that keeps the API key secret.
-- Player-uploaded stickers with size limits and moderation.
+- Automatic image moderation (for example Azure AI Content Safety) and letting the host remove a player.
 - Spectator mode and more Telephone variants.
 
 ## License

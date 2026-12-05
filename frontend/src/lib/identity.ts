@@ -3,6 +3,8 @@ import type { Guest } from './types';
 // Session storage (not local storage) gives every browser tab its own guest, which is what
 // players expect and makes it easy to test with several tabs. A reload keeps the identity.
 const GUEST_KEY = 'stickerParty.guest';
+// A logged-in account is shared by every tab on the device until the player logs out.
+const ACCOUNT_KEY = 'stickerParty.account';
 const ROOM_KEY = 'stickerParty.room';
 // The last nickname and character are a preference, not an identity, so they live in
 // local storage and are suggested again on the next visit.
@@ -34,9 +36,9 @@ export function saveProfile(profile: Profile): void {
   }
 }
 
-export function loadGuest(): Guest | null {
+function readSession(storage: Storage, key: string): Guest | null {
   try {
-    const raw = sessionStorage.getItem(GUEST_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     const guest = JSON.parse(raw) as Guest;
     return Date.parse(guest.expiresAt) > Date.now() ? guest : null;
@@ -45,8 +47,26 @@ export function loadGuest(): Guest | null {
   }
 }
 
+/** This tab's player: its own guest or account session, else the account logged in on this device. */
+export function loadGuest(): Guest | null {
+  return readSession(sessionStorage, GUEST_KEY) ?? readSession(localStorage, ACCOUNT_KEY);
+}
+
 export function saveGuest(guest: Guest): void {
   sessionStorage.setItem(GUEST_KEY, JSON.stringify(guest));
+  if (guest.username) {
+    try {
+      localStorage.setItem(ACCOUNT_KEY, JSON.stringify(guest));
+    } catch {
+      // Storage full or blocked: the account still works in this tab.
+    }
+  }
+}
+
+/** Logs out on this device. The next room is joined as a new guest. */
+export function clearGuest(): void {
+  sessionStorage.removeItem(GUEST_KEY);
+  localStorage.removeItem(ACCOUNT_KEY);
 }
 
 export function loadRoomCode(): string | null {

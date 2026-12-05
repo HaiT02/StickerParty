@@ -13,6 +13,7 @@ const settings: RoomSettings = {
   creationSeconds: 90,
   votingSeconds: 30,
   maxPlayers: 6,
+  allowCustomStickers: true,
 };
 
 const player = (id: string, nickname: string, isHost = false): Player => ({
@@ -65,7 +66,11 @@ describe('presets', () => {
     expect(findPreset({ ...settings, rounds: 7 })).toBeUndefined();
 
     const telephone = PRESETS.find((p) => p.id === 'telephone')!;
-    expect(applyPreset(settings, telephone)).toEqual({ ...telephone.settings, maxPlayers: 6 });
+    expect(applyPreset({ ...settings, allowCustomStickers: false }, telephone)).toEqual({
+      ...telephone.settings,
+      maxPlayers: 6,
+      allowCustomStickers: false,
+    });
     // Voting time is irrelevant in Telephone, so it does not break the match.
     expect(findPreset({ ...applyPreset(settings, telephone), votingSeconds: 90 })?.id).toBe('telephone');
   });
@@ -87,7 +92,17 @@ describe('LobbyView', () => {
       creationSeconds: 60,
       votingSeconds: 20,
       maxPlayers: 6,
+      allowCustomStickers: true,
     });
+  });
+
+  it('lets the host turn off custom stickers', async () => {
+    const { actions, user } = renderLobby('host');
+
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+    await user.click(screen.getByRole('checkbox', { name: /own stickers/ }));
+
+    expect(actions.updateSettings).toHaveBeenCalledWith({ ...settings, allowCustomStickers: false });
   });
 
   it('lets only the host change settings and start', () => {

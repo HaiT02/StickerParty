@@ -53,7 +53,13 @@ export function SubmitFlow({
 
   return (
     <>
-      <StickerEditor state={state} dispatch={dispatch} label={promptLabel} disabled={submitting} />
+      <StickerEditor
+        state={state}
+        dispatch={dispatch}
+        label={promptLabel}
+        disabled={submitting}
+        allowCustomStickers={room.settings.allowCustomStickers}
+      />
       <div className="submit-bar">
         <button
           type="button"

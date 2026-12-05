@@ -58,6 +58,9 @@ export default function App() {
             invitedCode={invitedCode}
             onCreate={(nickname, avatar) => enter(() => session.createRoom(nickname, avatar))}
             onJoin={(nickname, avatar, code) => enter(() => session.joinRoom(nickname, avatar, code))}
+            guest={guest}
+            onSignIn={session.signIn}
+            onSignOut={session.signOut}
           />
         )}
       </main>

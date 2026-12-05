@@ -1,5 +1,6 @@
 import { describeComposition, itemStyle } from '../lib/composition';
 import { useStickers } from '../hooks/useStickers';
+import { lookupSticker } from '../lib/customStickers';
 import type { Composition, CompositionItem, Sticker } from '../lib/types';
 
 export function ItemContent({ item, sticker }: { item: CompositionItem; sticker: Sticker | undefined }) {
@@ -33,7 +34,10 @@ export function CompositionView({ composition, className = '', label }: Composit
     >
       {composition.items.map((item) => (
         <div key={item.id} className={`canvas-item canvas-item--${item.kind}`} style={itemStyle(item)}>
-          <ItemContent item={item} sticker={item.stickerId ? byId.get(item.stickerId) : undefined} />
+          <ItemContent
+            item={item}
+            sticker={item.stickerId ? lookupSticker(byId, item.stickerId) : undefined}
+          />
         </div>
       ))}
     </div>
