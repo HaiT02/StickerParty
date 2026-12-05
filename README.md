@@ -26,6 +26,9 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 - **Disconnect handling** – reconnecting resumes the game; the host role passes on if the host is gone for 20 s;
   abandoned rooms are cleaned up.
 - **Sticker Telephone** (stretch goal) – turn-based chain with a reveal at the end that shows how the prompt drifted.
+- **Sound effects** – short jingles for joining, round start, the last seconds, voting, the reveal and the
+  winner, synthesised with the Web Audio API (no audio files). A speaker button turns them off and the choice is
+  remembered.
 - **Accessibility** – labelled controls, status written in text (not colour alone), live regions for timers and
   phase changes, focus moved to the heading on each phase, visible focus rings, `prefers-reduced-motion` support.
 - **Responsive** – usable from phone to desktop: on phones the start and lobby screens get a menu, a "How to play"

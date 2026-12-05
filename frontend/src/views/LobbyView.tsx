@@ -206,13 +206,9 @@ function InviteBar({ code, start }: { code: string; start: ReactNode }) {
       <button type="button" className="btn btn--invite" onClick={() => void invite()}>
         <span aria-hidden="true">🔗</span> Invite
       </button>
-      <button
-        type="button"
-        className="btn btn--square"
-        onClick={() => setQrOpen(true)}
-        aria-label="Show QR code"
-      >
-        <span aria-hidden="true">▦</span>
+      <button type="button" className="btn btn--qr" onClick={() => setQrOpen(true)} aria-label="Show QR code">
+        <QrIcon />
+        <span aria-hidden="true">QR</span>
       </button>
       {start}
       <QrCodeDialog open={qrOpen} onClose={() => setQrOpen(false)} code={code} link={link} />
@@ -399,5 +395,28 @@ function MatchHistory({ code }: { code: string }) {
         })}
       </ul>
     </div>
+  );
+}
+
+/** A small hand-drawn QR code symbol: three corner squares and a few dots. */
+function QrIcon() {
+  return (
+    <svg className="btn--qr__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        <rect x="2.5" y="2.5" width="7" height="7" rx="1" />
+        <rect x="14.5" y="2.5" width="7" height="7" rx="1" />
+        <rect x="2.5" y="14.5" width="7" height="7" rx="1" />
+      </g>
+      <g fill="currentColor">
+        <rect x="5" y="5" width="2" height="2" />
+        <rect x="17" y="5" width="2" height="2" />
+        <rect x="5" y="17" width="2" height="2" />
+        <rect x="13" y="13" width="3" height="3" />
+        <rect x="18" y="13" width="3" height="3" />
+        <rect x="15.5" y="16" width="3" height="3" />
+        <rect x="13" y="19" width="3" height="3" />
+        <rect x="18.5" y="19" width="2.5" height="2.5" />
+      </g>
+    </svg>
   );
 }

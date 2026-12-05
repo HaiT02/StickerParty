@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { saveProfile } from '../lib/identity';
 import { Dialog } from './Dialog';
 import { HowToPlay } from './HowToPlay';
+import { SoundToggle } from './SoundToggle';
 
 const SOURCE_URL = 'https://github.com/HaiT02/StickerParty';
 
@@ -13,8 +14,8 @@ interface SiteMenuProps {
 }
 
 /**
- * Top bar for the start screen: a menu button on the left and a "How to play" button on
- * the right. On phones the menu opens as a full-screen sheet.
+ * Top bar for the start screen: a menu button on the left, and the sound toggle and a
+ * "How to play" button on the right. On phones the menu opens as a full-screen sheet.
  */
 export function SiteMenu({ className = '' }: SiteMenuProps) {
   const [page, setPage] = useState<Page>(null);
@@ -31,14 +32,17 @@ export function SiteMenu({ className = '' }: SiteMenuProps) {
         >
           <span aria-hidden="true">☰</span>
         </button>
-        <button
-          type="button"
-          className="icon-btn icon-btn--large site-bar__info"
-          onClick={() => setPage('how-to')}
-          aria-label="How to play"
-        >
-          <span aria-hidden="true">?</span>
-        </button>
+        <div className="site-bar__end">
+          <SoundToggle />
+          <button
+            type="button"
+            className="icon-btn icon-btn--large site-bar__info"
+            onClick={() => setPage('how-to')}
+            aria-label="How to play"
+          >
+            <span aria-hidden="true">?</span>
+          </button>
+        </div>
       </nav>
 
       <Dialog open={page === 'menu'} onClose={close} title="Menu" variant="fullscreen">

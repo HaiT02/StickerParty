@@ -578,6 +578,13 @@ dialog.dialog--fullscreen {
   justify-content: space-between;
   align-items: center;
 }
+.site-bar__end {
+  display: flex;
+  gap: 0.6rem;
+}
+.app-header__sound {
+  margin-left: auto;
+}
 .start__hero {
   text-align: center;
   margin-top: -2.5rem; /* sits between the menu and info buttons */
@@ -843,7 +850,7 @@ dialog.dialog--fullscreen {
 @media (min-width: 861px) {
   /* Wide screens show "How to play" next to the form, so the info button is not needed. */
   .site-bar__info {
-    visibility: hidden;
+    display: none;
   }
 }
 @media (max-width: 860px) {
@@ -1067,12 +1074,17 @@ dialog.dialog--fullscreen {
   font-size: 1.6rem;
   box-shadow: 4px 5px 0 var(--ink);
 }
-.btn--square {
+.btn--qr {
   min-height: 60px;
-  width: 60px;
-  padding: 0;
-  font-size: 1.8rem;
+  padding: 0 0.9rem;
+  gap: 0.4rem;
+  font-family: var(--font-hand);
+  font-size: 1.6rem;
   box-shadow: 4px 5px 0 var(--ink);
+}
+.btn--qr__icon {
+  width: 1.6rem;
+  height: 1.6rem;
 }
 .invite-bar .btn--start {
   min-width: 11rem;

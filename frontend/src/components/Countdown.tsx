@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { useCountdown } from '../hooks/useCountdown';
+import { playSound } from '../lib/sound';
 import { formatSeconds } from '../lib/time';
 
 interface CountdownProps {
@@ -10,9 +12,17 @@ interface CountdownProps {
 }
 
 const HURRY_SECONDS = 10;
+const TICK_SECONDS = 5;
 
 export function Countdown({ endsAt, serverNow, label = 'Time left', urgent = true }: CountdownProps) {
   const left = useCountdown(endsAt, serverNow);
+  const ticking = urgent && endsAt !== null && left > 0 && left <= TICK_SECONDS;
+
+  // A soft tick for each of the last few seconds.
+  useEffect(() => {
+    if (ticking) playSound('tick');
+  }, [ticking, left]);
+
   if (!endsAt) return null;
   const hurry = urgent && left <= HURRY_SECONDS;
 

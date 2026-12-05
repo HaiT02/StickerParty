@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Doodles, Logo } from './components/Decorations';
+import { SoundToggle } from './components/SoundToggle';
 import { useGameSession, type ConnectionStatus } from './hooks/useGameSession';
 import { loadProfile, roomCodeFromLocation } from './lib/identity';
 import { GameScreen } from './views/GameScreen';
@@ -44,6 +45,7 @@ export default function App() {
             <span aria-hidden="true">{status === 'disconnected' ? '🔌' : '📡'}</span> {statusText}
           </span>
         )}
+        {room && <SoundToggle className="app-header__sound" />}
       </header>
 
       <main id="main" tabIndex={-1}>

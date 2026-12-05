@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { GameActions } from '../hooks/useGameSession';
+import { useGameSounds } from '../hooks/useSound';
 import type { RoomState } from '../lib/types';
 import { CreatingView } from './CreatingView';
 import { LobbyView } from './LobbyView';
@@ -36,6 +37,8 @@ export function GameScreen({ room, actions }: { room: RoomState; actions: GameAc
   useEffect(() => {
     headingRef.current?.focus();
   }, [phaseKey]);
+
+  useGameSounds(room);
 
   return (
     <div className="game">

@@ -15,6 +15,7 @@ import {
   type EditorState,
 } from './compositionReducer';
 import { StickerPalette } from './StickerPalette';
+import { playSound } from '../lib/sound';
 
 const TEXT_COLORS = [
   { name: 'Ink', value: '#2B2B2B' },
@@ -71,13 +72,20 @@ export function StickerEditor({ state, dispatch, disabled = false, label }: Stic
   const addSticker = (sticker: Sticker) => {
     if (disabled || full) return;
     dispatch({ type: 'add', item: createStickerItem(sticker.id, state.items.length) });
+    playSound('pop');
   };
 
   const addText = () => {
     const value = text.trim();
     if (!value || disabled || full) return;
     dispatch({ type: 'add', item: createTextItem(value, textColor, state.items.length) });
+    playSound('pop');
     setText('');
+  };
+
+  const remove = (item: CompositionItem) => {
+    dispatch({ type: 'remove', id: item.id });
+    playSound('remove');
   };
 
   const update = (item: CompositionItem, patch: Partial<CompositionItem>) =>
@@ -162,8 +170,8 @@ export function StickerEditor({ state, dispatch, disabled = false, label }: Stic
       e: () => update(item, { rotation: item.rotation + ROTATE_STEP }),
       PageUp: () => dispatch({ type: 'reorder', id: item.id, direction: 'forward' }),
       PageDown: () => dispatch({ type: 'reorder', id: item.id, direction: 'backward' }),
-      Delete: () => dispatch({ type: 'remove', id: item.id }),
-      Backspace: () => dispatch({ type: 'remove', id: item.id }),
+      Delete: () => remove(item),
+      Backspace: () => remove(item),
       Escape: () => dispatch({ type: 'select', id: null }),
       Enter: () => dispatch({ type: 'select', id: item.id }),
       ' ': () => dispatch({ type: 'select', id: item.id }),
@@ -305,7 +313,7 @@ export function StickerEditor({ state, dispatch, disabled = false, label }: Stic
             type="button"
             className="btn btn--small btn--danger"
             disabled={!selected || disabled}
-            onClick={() => selected && dispatch({ type: 'remove', id: selected.id })}
+            onClick={() => selected && remove(selected)}
           >
             <span aria-hidden="true">🗑️</span> Delete
           </button>

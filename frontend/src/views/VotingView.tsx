@@ -3,6 +3,7 @@ import { Countdown } from '../components/Countdown';
 import { PlayerList } from '../components/PlayerList';
 import type { GameActions } from '../hooks/useGameSession';
 import type { CompetitiveState, RoomState } from '../lib/types';
+import { playSound } from '../lib/sound';
 
 interface VotingViewProps {
   room: RoomState;
@@ -53,7 +54,10 @@ export function VotingView({ room, game, actions }: VotingViewProps) {
                     className={`btn btn--small ${isChoice ? 'btn--yellow' : ''}`}
                     aria-pressed={isChoice}
                     disabled={hasVoted}
-                    onClick={() => void actions.vote(submission.id)}
+                    onClick={() => {
+                      playSound('select');
+                      void actions.vote(submission.id);
+                    }}
                   >
                     {isChoice ? '★ Your vote' : `Vote for #${index + 1}`}
                   </button>

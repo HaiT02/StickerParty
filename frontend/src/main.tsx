@@ -5,6 +5,9 @@ import '@fontsource-variable/nunito';
 import './styles/global.css';
 import App from './App';
 import { ToastProvider } from './components/Toasts';
+import { unlockAudioOnFirstGesture } from './lib/sound';
+
+unlockAudioOnFirstGesture();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

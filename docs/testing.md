@@ -6,7 +6,7 @@
 | ----- | ----- | -------------- |
 | `StickerParty.Domain.Tests` (xUnit) | 63 | Room codes, nicknames and avatars, joining/leaving, host hand-over, lobby pruning, settings validation, the full competitive phase flow, early advance, no self-votes, one vote per round, scoring and tie placements, composition sanitising, Telephone turn order, skipped turns and the chain reveal. |
 | `StickerParty.Api.Tests` (xUnit + `WebApplicationFactory`) | 17 | REST endpoints with ProblemDetails codes (including avatars), auth requirements, room full, sticker search, static stickers and `/health`; two real SignalR clients playing a full match that is then read back from the database; rule violations over the hub; lobby updates and disconnects. |
-| Frontend (Vitest + React Testing Library) | 37 | Start screen tabs and character picker, how-to-play carousel, lobby presets and host-only controls, editor reducer (limits, clamping, undo of a whole drag, layers, spread-out placement), time and identity helpers, error messages, start-screen validation, player status text, voting view (no button for your own creation, vote locked after voting). |
+| Frontend (Vitest + React Testing Library) | 42 | Start screen tabs and character picker, sound toggle and which game event plays which sound, how-to-play carousel, lobby presets and host-only controls, editor reducer (limits, clamping, undo of a whole drag, layers, spread-out placement), time and identity helpers, error messages, start-screen validation, player status text, voting view (no button for your own creation, vote locked after voting). |
 
 Run everything:
 
@@ -29,6 +29,8 @@ Use two or more browser tabs (each tab is its own guest) or devices on the same 
 - [ ] Pick a character (arrows and dice); it is remembered after a reload and shown to other players.
 - [ ] On a phone: the menu, the "How to play" overlay and the pinned start button work.
 - [ ] Create a room; the code, invite link and QR code can be used to join.
+- [ ] Sound effects play when a player joins, a round starts, the last 5 seconds tick, votes are cast, results
+      are revealed and the winner is crowned; the speaker button mutes them and the choice survives a reload.
 - [ ] Join from a second tab with the code, and from a third with the invite link.
 - [ ] A wrong code shows a clear error; a full room is refused.
 - [ ] Only the host can pick presets or change settings; others see them update live.
