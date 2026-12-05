@@ -1061,6 +1061,8 @@ dialog.dialog--fullscreen {
 
 /* Invite / start bar */
 .invite-bar {
+  /* The buttons drop their text when the bar itself is narrow, wherever it sits. */
+  container: invite-bar / inline-size;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -1088,6 +1090,32 @@ dialog.dialog--fullscreen {
 }
 .invite-bar .btn--start {
   min-width: 11rem;
+}
+.invite-bar > .btn {
+  white-space: nowrap;
+}
+@container invite-bar (max-width: 26rem) {
+  /* Not enough room for the words: Invite and QR become icon buttons. The Invite text stays
+     available to screen readers, and the QR button is named by its aria-label. */
+  .invite-bar__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .invite-bar .btn--invite,
+  .invite-bar .btn--qr {
+    flex: 0 0 60px;
+    min-width: 0;
+    width: 60px;
+    padding: 0;
+  }
+  .invite-bar .btn--start {
+    flex: 1;
+    min-width: 0;
+  }
 }
 .room-chip {
   display: grid;

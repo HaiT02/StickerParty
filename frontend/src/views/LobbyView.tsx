@@ -204,11 +204,14 @@ function InviteBar({ code, start }: { code: string; start: ReactNode }) {
         </span>
       </button>
       <button type="button" className="btn btn--invite" onClick={() => void invite()}>
-        <span aria-hidden="true">🔗</span> Invite
+        <span aria-hidden="true">🔗</span>
+        <span className="invite-bar__label">Invite</span>
       </button>
       <button type="button" className="btn btn--qr" onClick={() => setQrOpen(true)} aria-label="Show QR code">
         <QrIcon />
-        <span aria-hidden="true">QR</span>
+        <span className="invite-bar__label" aria-hidden="true">
+          QR
+        </span>
       </button>
       {start}
       <QrCodeDialog open={qrOpen} onClose={() => setQrOpen(false)} code={code} link={link} />
