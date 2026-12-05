@@ -1,4 +1,18 @@
-import type { RoomSettings } from './types';
+import type { GameMode, RoomSettings } from './types';
+
+/** What each underlying game mode is, for the settings tab. */
+export const MODE_INFO: Record<GameMode, { name: string; description: string; icon: string }> = {
+  competitive: {
+    name: 'Competitive',
+    description: 'Same prompt for everyone, then vote for the best.',
+    icon: 'star',
+  },
+  telephone: {
+    name: 'Sticker Telephone',
+    description: 'Take turns adding to one shared story.',
+    icon: 'speech',
+  },
+};
 
 export type PresetSettings = Omit<RoomSettings, 'maxPlayers' | 'allowCustomStickers'>;
 
@@ -11,7 +25,10 @@ export interface Preset {
   settings: PresetSettings;
 }
 
-/** Ready-made combinations of the room settings. Max players is chosen separately. */
+/**
+ * The game modes on the lobby's Game mode tab: each one is a ready-made combination of the room
+ * settings, which the host can then fine-tune. Max players is chosen separately.
+ */
 export const PRESETS: Preset[] = [
   {
     id: 'classic',

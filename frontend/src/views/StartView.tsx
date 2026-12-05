@@ -3,6 +3,7 @@ import { AccountMenu } from '../components/AccountMenu';
 import { AvatarPicker } from '../components/AvatarPicker';
 import { Logo } from '../components/Decorations';
 import { HowToPlay } from '../components/HowToPlay';
+import { MyStickersButton } from '../components/MyStickersButton';
 import { SiteMenu } from '../components/SiteMenu';
 import { TabPanel, Tabs } from '../components/Tabs';
 import { useAvatars } from '../hooks/useAvatars';
@@ -101,20 +102,22 @@ export function StartView({
     <div className="start">
       <SiteMenu
         className="start__site-bar"
-        guest={guest}
         actions={
-          <AccountMenu
-            guest={guest}
-            nickname={nickname}
-            avatar={avatar}
-            onSignIn={(session) => {
-              // Logging in brings the account's name and character to the form.
-              setNickname(session.nickname);
-              setChosenAvatar(session.avatar);
-              onSignIn(session);
-            }}
-            onSignOut={onSignOut}
-          />
+          <>
+            <MyStickersButton guest={guest} />
+            <AccountMenu
+              guest={guest}
+              nickname={nickname}
+              avatar={avatar}
+              onSignIn={(session) => {
+                // Logging in brings the account's name and character to the form.
+                setNickname(session.nickname);
+                setChosenAvatar(session.avatar);
+                onSignIn(session);
+              }}
+              onSignOut={onSignOut}
+            />
+          </>
         }
       />
 

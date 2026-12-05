@@ -1,30 +1,25 @@
 import { useState, type ReactNode } from 'react';
-import { useCustomStickers } from '../hooks/useCustomStickers';
 import { saveProfile } from '../lib/identity';
-import type { Guest } from '../lib/types';
 import { Dialog } from './Dialog';
 import { HowToPlay } from './HowToPlay';
-import { MyStickers } from './MyStickers';
 import { SoundToggle } from './SoundToggle';
 
 const SOURCE_URL = 'https://github.com/HaiT02/StickerParty';
 
-type Page = 'menu' | 'how-to' | 'stickers' | 'about' | 'privacy' | null;
+type Page = 'menu' | 'how-to' | 'about' | 'privacy' | null;
 
 interface SiteMenuProps {
   /** Hide the info button when the page already shows "How to play" (wide screens). */
   className?: string;
   /** Extra controls shown before the sound toggle, such as the account button. */
   actions?: ReactNode;
-  /** The current player, so "My stickers" knows whether to use the account or this browser. */
-  guest?: Guest | null;
 }
 
 /**
  * Top bar for the start screen: a menu button on the left, and the sound toggle and a
  * "How to play" button on the right. On phones the menu opens as a full-screen sheet.
  */
-export function SiteMenu({ className = '', actions, guest = null }: SiteMenuProps) {
+export function SiteMenu({ className = '', actions }: SiteMenuProps) {
   const [page, setPage] = useState<Page>(null);
   const close = () => setPage(null);
 
@@ -61,11 +56,6 @@ export function SiteMenu({ className = '', actions, guest = null }: SiteMenuProp
             </button>
           </li>
           <li>
-            <button type="button" className="site-menu__link" onClick={() => setPage('stickers')}>
-              My stickers
-            </button>
-          </li>
-          <li>
             <button type="button" className="site-menu__link" onClick={() => setPage('about')}>
               About
             </button>
@@ -88,10 +78,6 @@ export function SiteMenu({ className = '', actions, guest = null }: SiteMenuProp
         <HowToPlay showTitle={false} />
       </Dialog>
 
-      <Dialog open={page === 'stickers'} onClose={close} title="My stickers">
-        {page === 'stickers' && <StickerLibrary guest={guest} />}
-      </Dialog>
-
       <Dialog open={page === 'about'} onClose={close} title="About Sticker Party">
         <p>
           Sticker Party is a party game for the browser. Make silly sticker collages with friends, vote for
@@ -107,16 +93,6 @@ export function SiteMenu({ className = '', actions, guest = null }: SiteMenuProp
       <Dialog open={page === 'privacy'} onClose={close} title="Privacy">
         <PrivacyContent />
       </Dialog>
-    </>
-  );
-}
-
-function StickerLibrary({ guest }: { guest: Guest | null }) {
-  const stickers = useCustomStickers(guest);
-  return (
-    <>
-      <p>Pictures and GIFs of your own to use in games. Use them from “My stickers” in the editor.</p>
-      <MyStickers stickers={stickers} manage />
     </>
   );
 }

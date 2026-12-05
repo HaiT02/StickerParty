@@ -584,8 +584,9 @@ dialog.dialog--fullscreen {
   gap: 0.6rem;
 }
 
-/* Account button and dialog */
-.account-btn {
+/* Account and "My stickers" buttons, and the account dialog */
+.account-btn,
+.pill-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -601,19 +602,32 @@ dialog.dialog--fullscreen {
   color: var(--ink);
   cursor: pointer;
 }
-.account-btn:hover {
+.account-btn:hover,
+.pill-btn:hover {
   background: #fff;
+}
+.pill-btn {
+  background: var(--mint);
 }
 .account-btn--signed-in {
   background: var(--yellow);
 }
-.account-btn__name {
+.account-btn__name,
+.pill-btn__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Keep the top bar on one line on phones: "My stickers" becomes just its icon first, then the account button. */
+@media (max-width: 600px) {
+  .pill-btn {
+    padding-inline: 0.7rem;
+  }
+  .pill-btn__label {
+    display: none;
+  }
+}
 @media (max-width: 420px) {
-  /* Keep the top bar on one line on small phones: just the icon. */
   .account-btn {
     padding-inline: 0.7rem;
   }
@@ -1005,7 +1019,9 @@ dialog.dialog--fullscreen {
 }
 .lobby__topbar {
   display: flex;
+  justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
 }
 .lobby__layout {
   display: grid;
@@ -1142,6 +1158,29 @@ dialog.dialog--fullscreen {
   border-radius: 50%;
   background: var(--mint);
   font-weight: 900;
+}
+.presets__item {
+  position: relative;
+}
+.preset__gear {
+  position: absolute;
+  top: -0.7rem;
+  left: -0.6rem;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.preset__gear:hover {
+  background: var(--sand);
+  transform: rotate(30deg);
 }
 .preset__icon {
   width: 4.2rem;
@@ -1302,64 +1341,56 @@ dialog.dialog--fullscreen {
   }
 }
 
-.mode-picker {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.8rem;
+.settings__mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
   margin-bottom: 1rem;
-}
-.mode-picker legend {
-  grid-column: 1 / -1;
-}
-.mode-option {
-  position: relative;
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.8rem 1rem;
+  padding: 0.7rem 0.9rem;
   border: 2.5px solid var(--ink);
   border-radius: var(--sketch-radius-small);
-  background: #fff;
-  cursor: pointer;
-}
-.mode-option input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: inherit;
-}
-.mode-option:has(input:focus-visible) {
-  outline: 3px dashed var(--focus);
-  outline-offset: 3px;
-}
-.mode-option--active {
   background: var(--yellow);
-  box-shadow: 3px 3px 0 var(--ink);
 }
-.mode-option--active .mode-option__title::after {
-  content: ' ✓ selected';
-  font-family: var(--font-body);
-  font-size: 0.85rem;
+.settings__mode > div {
+  flex: 1 1 12rem;
 }
-.mode-option__title {
+.settings__mode-icon {
+  width: 3.2rem;
+  height: 3.2rem;
+  object-fit: contain;
+}
+.settings__mode-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
   font-family: var(--font-hand);
-  font-size: 1.4rem;
+  font-size: 1.5rem;
+  font-weight: 400;
 }
-.mode-option__description {
+.settings__custom-badge {
+  font-family: var(--font-body);
+}
+.settings__mode-description {
+  margin: 0;
   font-size: 0.95rem;
 }
-.settings__fieldset:disabled .mode-option {
-  cursor: default;
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .settings__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 0 1rem;
-}
-@media (max-width: 520px) {
-  .mode-picker {
-    grid-template-columns: 1fr;
-  }
 }
 
 .waiting-note {

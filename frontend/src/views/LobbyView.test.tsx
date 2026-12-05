@@ -29,12 +29,12 @@ const player = (id: string, nickname: string, isHost = false): Player => ({
   isActiveTurn: false,
 });
 
-function renderLobby(youId: string) {
+function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
   const room: RoomState = {
     code: 'K7QXM',
     youId,
     hostId: 'host',
-    settings,
+    settings: roomSettings,
     phase: 'lobby',
     serverNow: new Date().toISOString(),
     phaseEndsAt: null,
@@ -77,12 +77,13 @@ describe('presets', () => {
 });
 
 describe('LobbyView', () => {
-  it('shows players with free seats and lets the host pick a preset', async () => {
+  it('shows players with free seats and lets the host pick a game mode', async () => {
     const { actions, user } = renderLobby('host');
 
     expect(screen.getByRole('heading', { name: 'Players 2/6' })).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Players' })).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: /Classic/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('tab', { name: 'Game mode' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /^Classic/ })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: /Quick round/ }));
 
@@ -96,10 +97,18 @@ describe('LobbyView', () => {
     });
   });
 
-  it('lets the host turn off custom stickers', async () => {
+  it('shows only the settings of the current game mode', async () => {
     const { actions, user } = renderLobby('host');
 
-    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+    // The gear on the selected game mode opens its settings.
+    await user.click(screen.getByRole('button', { name: 'Change the settings for Classic' }));
+
+    expect(screen.getByRole('tab', { name: 'Custom settings' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Classic' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sticker Telephone')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Voting time')).toBeInTheDocument();
+
     await user.click(screen.getByRole('checkbox', { name: /own stickers/ }));
 
     expect(actions.updateSettings).toHaveBeenCalledWith({ ...settings, allowCustomStickers: false });
@@ -109,9 +118,21 @@ describe('LobbyView', () => {
     renderLobby('sam');
 
     expect(screen.getByRole('button', { name: /Quick round/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Change the settings/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Room size')).not.toBeInTheDocument();
     expect(screen.getByText(/Waiting for the host/)).toBeInTheDocument();
+  });
+
+  it('hides voting time for Sticker Telephone', async () => {
+    const { user } = renderLobby('host', { ...settings, mode: 'telephone', rounds: 4 });
+
+    expect(screen.getByText(/custom Sticker Telephone game/)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+
+    expect(screen.getByRole('heading', { name: /Sticker Telephone/ })).toHaveTextContent('Custom');
+    expect(screen.getByLabelText('Laps around the table')).toHaveValue('4');
+    expect(screen.queryByLabelText('Voting time')).not.toBeInTheDocument();
   });
 
   it('asks before leaving the room', async () => {

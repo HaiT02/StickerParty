@@ -1,27 +1,22 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog';
+import { MyStickersButton } from '../components/MyStickersButton';
 import { PlayerList } from '../components/PlayerList';
 import { QrCodeDialog } from '../components/QrCodeDialog';
 import { TabPanel, Tabs } from '../components/Tabs';
 import { useToasts } from '../components/Toasts';
 import type { GameActions } from '../hooks/useGameSession';
 import { api } from '../lib/api';
-import { inviteLink } from '../lib/identity';
-import { applyPreset, findPreset, PRESETS } from '../lib/presets';
-import {
-  SETTINGS_LIMITS,
-  type GameMode,
-  type MatchSummary,
-  type RoomSettings,
-  type RoomState,
-} from '../lib/types';
+import { inviteLink, loadGuest } from '../lib/identity';
+import { applyPreset, findPreset, MODE_INFO, PRESETS } from '../lib/presets';
+import { SETTINGS_LIMITS, type MatchSummary, type RoomSettings, type RoomState } from '../lib/types';
 
 interface LobbyViewProps {
   room: RoomState;
   actions: GameActions;
 }
 
-type SettingsTab = 'presets' | 'custom' | 'history';
+type SettingsTab = 'mode' | 'custom' | 'history';
 
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
@@ -30,10 +25,11 @@ export function LobbyView({ room, actions }: LobbyViewProps) {
   const players = room.players.filter((p) => !p.hasLeft);
   const connectedPlayers = players.filter((p) => p.isConnected).length;
   const canStart = isHost && connectedPlayers >= 2;
-  const [tab, setTab] = useState<SettingsTab>('presets');
+  const [tab, setTab] = useState<SettingsTab>('mode');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const tabsId = useId();
   const sizeId = useId();
+  const [guest] = useState(loadGuest);
 
   return (
     <div className="lobby">
@@ -41,6 +37,7 @@ export function LobbyView({ room, actions }: LobbyViewProps) {
         <button type="button" className="btn btn--ghost btn--small" onClick={() => setConfirmLeave(true)}>
           <span aria-hidden="true">◀</span> Back
         </button>
+        <MyStickersButton guest={guest} />
       </div>
 
       <div className="lobby__layout">
@@ -89,17 +86,27 @@ export function LobbyView({ room, actions }: LobbyViewProps) {
             selected={tab}
             onSelect={setTab}
             tabs={[
-              { id: 'presets', label: 'Presets' },
+              { id: 'mode', label: 'Game mode' },
               { id: 'custom', label: 'Custom settings' },
               { id: 'history', label: 'Past games' },
             ]}
           />
           <TabPanel idPrefix={tabsId} id={tab} className="card lobby__tab-panel">
-            {tab === 'presets' && (
-              <PresetGrid settings={room.settings} isHost={isHost} onChange={actions.updateSettings} />
+            {tab === 'mode' && (
+              <GameModeGrid
+                settings={room.settings}
+                isHost={isHost}
+                onChange={actions.updateSettings}
+                onCustomize={() => setTab('custom')}
+              />
             )}
             {tab === 'custom' && (
-              <SettingsForm settings={room.settings} isHost={isHost} onChange={actions.updateSettings} />
+              <SettingsForm
+                settings={room.settings}
+                isHost={isHost}
+                onChange={actions.updateSettings}
+                onChangeMode={() => setTab('mode')}
+              />
             )}
             {tab === 'history' && <MatchHistory code={room.code} />}
           </TabPanel>
@@ -219,24 +226,34 @@ function InviteBar({ code, start }: { code: string; start: ReactNode }) {
   );
 }
 
-interface PresetGridProps {
+interface GameModeGridProps {
   settings: RoomSettings;
   isHost: boolean;
   onChange: (settings: RoomSettings) => Promise<void>;
+  onCustomize: () => void;
 }
 
-function PresetGrid({ settings, isHost, onChange }: PresetGridProps) {
+function GameModeGrid({ settings, isHost, onChange, onCustomize }: GameModeGridProps) {
   const current = findPreset(settings);
 
   return (
     <>
       {!isHost && <p className="muted">The host picks how to play.</p>}
-      {!current && <p className="muted small">Custom settings are in use. Pick a preset to switch back.</p>}
+      {!current && (
+        <p className="muted small">
+          You are playing a custom {MODE_INFO[settings.mode].name} game.{' '}
+          {isHost && (
+            <button type="button" className="link-btn" onClick={onCustomize}>
+              Change the settings
+            </button>
+          )}
+        </p>
+      )}
       <ul className="presets">
         {PRESETS.map((preset) => {
           const active = current?.id === preset.id;
           return (
-            <li key={preset.id}>
+            <li key={preset.id} className="presets__item">
               <button
                 type="button"
                 className={`preset ${active ? 'preset--active' : ''}`}
@@ -248,6 +265,17 @@ function PresetGrid({ settings, isHost, onChange }: PresetGridProps) {
                 <span className="preset__name">{preset.name}</span>
                 <span className="preset__description">{preset.description}</span>
               </button>
+              {active && isHost && (
+                <button
+                  type="button"
+                  className="preset__gear"
+                  onClick={onCustomize}
+                  aria-label={`Change the settings for ${preset.name}`}
+                  title="Change the settings"
+                >
+                  <span aria-hidden="true">⚙</span>
+                </button>
+              )}
             </li>
           );
         })}
@@ -260,52 +288,36 @@ interface SettingsFormProps {
   settings: RoomSettings;
   isHost: boolean;
   onChange: (settings: RoomSettings) => Promise<void>;
+  onChangeMode: () => void;
 }
 
-function SettingsForm({ settings, isHost, onChange }: SettingsFormProps) {
-  const id = useId();
+/** The settings of the current game mode only; the mode itself is picked on the Game mode tab. */
+function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsFormProps) {
   const update = (patch: Partial<RoomSettings>) => void onChange({ ...settings, ...patch });
   const telephone = settings.mode === 'telephone';
-
-  const modes: { value: GameMode; title: string; description: string }[] = [
-    {
-      value: 'competitive',
-      title: 'Competitive',
-      description: 'Same prompt for everyone, then vote for the best.',
-    },
-    { value: 'telephone', title: 'Sticker Telephone', description: 'Take turns adding to one shared story.' },
-  ];
+  const mode = MODE_INFO[settings.mode];
+  const preset = findPreset(settings);
 
   return (
     <div className="settings">
+      <div className="settings__mode">
+        <img className="settings__mode-icon" src={`/stickers/${preset?.icon ?? mode.icon}.svg`} alt="" />
+        <div>
+          <h3 className="settings__mode-name">
+            {preset?.name ?? mode.name}
+            {!preset && <span className="badge settings__custom-badge">Custom</span>}
+          </h3>
+          <p className="settings__mode-description">{mode.description}</p>
+        </div>
+        {isHost && (
+          <button type="button" className="btn btn--small settings__mode-change" onClick={onChangeMode}>
+            Change game mode
+          </button>
+        )}
+      </div>
       {!isHost && <p className="muted">Only the host can change these.</p>}
       <fieldset className="settings__fieldset" disabled={!isHost}>
-        <fieldset className="mode-picker">
-          <legend className="field-label">Game mode</legend>
-          {modes.map((mode) => (
-            <label
-              key={mode.value}
-              className={`mode-option ${settings.mode === mode.value ? 'mode-option--active' : ''}`}
-            >
-              <input
-                type="radio"
-                name={`${id}-mode`}
-                value={mode.value}
-                checked={settings.mode === mode.value}
-                onChange={() => update({ mode: mode.value })}
-                aria-labelledby={`${id}-${mode.value}-title`}
-                aria-describedby={`${id}-${mode.value}-description`}
-              />
-              <span id={`${id}-${mode.value}-title`} className="mode-option__title">
-                {mode.title}
-              </span>
-              <span id={`${id}-${mode.value}-description`} className="mode-option__description">
-                {mode.description}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
+        <legend className="visually-hidden">Settings for {mode.name}</legend>
         <div className="settings__grid">
           <label className="field">
             <span className="field-label">{telephone ? 'Laps around the table' : 'Rounds'}</span>
