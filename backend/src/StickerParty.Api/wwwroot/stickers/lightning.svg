@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120">
+<defs><g id="s"><polygon points="68,8 22,66 54,66 44,112 98,46 64,46 80,8" fill="#F7D35C"/></g></defs>
+<use href="#s" xlink:href="#s" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+<use href="#s" xlink:href="#s" stroke="#2B2B2B" stroke-width="4" stroke-linejoin="round"/>
+<path d="M60 20L44 44" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

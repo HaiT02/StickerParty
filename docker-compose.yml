@@ -1,0 +1,35 @@
+# Local stack: PostgreSQL + the app (API, SignalR and the built frontend in one container).
+#   docker compose up -d db        only the database, for running the API/Vite from VS Code
+#   docker compose up --build      the whole app on http://localhost:8080
+# Values come from .env (see .env.example); the defaults are for local development only.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stickerparty
+      POSTGRES_USER: stickerparty
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stickerparty}
+    ports:
+      - "5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stickerparty -d stickerparty"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      Database__Provider: Postgres
+      ConnectionStrings__StickerParty: "Host=db;Port=5432;Database=stickerparty;Username=stickerparty;Password=${POSTGRES_PASSWORD:-stickerparty}"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-docker-only-signing-key-0123456789abcdef}
+    ports:
+      - "8080:8080"
+
+volumes:
+  db-data:

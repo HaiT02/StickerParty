@@ -1,0 +1,108 @@
+using System.ComponentModel.DataAnnotations;
+using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Matches;
+using StickerParty.Domain.Players;
+using StickerParty.Domain.Rooms;
+using StickerParty.Domain.Scoring;
+using StickerParty.Domain.Stickers;
+
+namespace StickerParty.Api.Contracts;
+
+// ------------------------------------------------------------------ REST
+
+public sealed record CreateGuestRequest([Required, StringLength(Nickname.MaxLength * 2)] string Nickname);
+
+public sealed record GuestResponse(Guid UserId, string Nickname, string Token, DateTimeOffset ExpiresAt);
+
+public sealed record RoomSummaryResponse(string Code, int PlayerCount, int MaxPlayers, RoomPhase Phase, bool IsJoinable);
+
+public sealed record StickerResponse(string Id, string Name, string Category, string? AssetPath, string? Emoji)
+{
+    public static StickerResponse From(StickerDefinition sticker) =>
+        new(sticker.Id, sticker.Name, sticker.Category, sticker.AssetPath, sticker.Emoji);
+}
+
+public sealed record StandingDto(Guid PlayerId, string Nickname, int Score, int Placement)
+{
+    public static StandingDto From(Standing standing) =>
+        new(standing.PlayerId, standing.Nickname, standing.Score, standing.Placement);
+}
+
+public sealed record MatchSummaryResponse(Guid MatchId, GameMode Mode, int RoundCount, DateTimeOffset EndedAt, IReadOnlyList<StandingDto> Standings)
+{
+    public static MatchSummaryResponse From(MatchSummary summary) =>
+        new(summary.MatchId, summary.Mode, summary.RoundCount, summary.EndedAt, summary.Standings.Select(StandingDto.From).ToList());
+}
+
+// ------------------------------------------------------------------ real-time (SignalR)
+
+public sealed record RoomSettingsDto(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers)
+{
+    public static RoomSettingsDto From(RoomSettings settings) =>
+        new(settings.Mode, settings.Rounds, settings.CreationSeconds, settings.VotingSeconds, settings.MaxPlayers);
+
+    public RoomSettings ToDomain() => new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers);
+}
+
+public sealed record PlayerDto(
+    Guid Id,
+    string Nickname,
+    bool IsHost,
+    bool IsConnected,
+    bool HasLeft,
+    int Score,
+    bool HasSubmitted,
+    bool HasVoted,
+    bool IsActiveTurn);
+
+/// <summary>
+/// Everything one player needs to render the room. Built per viewer so that hidden
+/// information (other players' work during creation, authors during voting) never
+/// leaves the server.
+/// </summary>
+public sealed record RoomStateDto(
+    string Code,
+    Guid YouId,
+    Guid HostId,
+    RoomSettingsDto Settings,
+    RoomPhase Phase,
+    DateTimeOffset ServerNow,
+    DateTimeOffset? PhaseEndsAt,
+    IReadOnlyList<PlayerDto> Players,
+    CompetitiveStateDto? Competitive,
+    TelephoneStateDto? Telephone,
+    IReadOnlyList<StandingDto>? Standings);
+
+public sealed record SubmissionDto(
+    Guid Id,
+    Composition Composition,
+    bool IsYours,
+    Guid? AuthorId,
+    string? AuthorNickname,
+    int? Votes,
+    int? Points);
+
+public sealed record HighlightDto(int RoundNumber, string Prompt, SubmissionDto Submission);
+
+public sealed record CompetitiveStateDto(
+    int RoundNumber,
+    int TotalRounds,
+    string Prompt,
+    bool YouSubmitted,
+    Composition? YourSubmission,
+    IReadOnlyList<SubmissionDto> Submissions,
+    Guid? YourVote,
+    IReadOnlyList<HighlightDto> Highlights);
+
+public sealed record ChainLinkDto(int TurnNumber, Guid PlayerId, string Nickname, Composition Composition, bool Skipped);
+
+public sealed record TelephoneStateDto(
+    int TurnNumber,
+    int TotalTurns,
+    Guid? ActivePlayerId,
+    string? ActivePlayerNickname,
+    bool IsYourTurn,
+    string? Prompt,
+    Composition? StartingComposition,
+    IReadOnlyList<ChainLinkDto> RevealedLinks,
+    int TotalLinks);

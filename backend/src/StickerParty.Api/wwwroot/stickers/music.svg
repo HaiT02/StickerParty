@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120">
+<defs><g id="s"><path d="M42 26L102 14V30L42 42Z" fill="#B9A7F2"/><rect x="42" y="30" width="8" height="58" fill="#B9A7F2"/><rect x="94" y="18" width="8" height="58" fill="#B9A7F2"/><ellipse cx="34" cy="88" rx="15" ry="11" transform="rotate(-20 34 88)" fill="#B9A7F2"/><ellipse cx="86" cy="76" rx="15" ry="11" transform="rotate(-20 86 76)" fill="#B9A7F2"/></g></defs>
+<use href="#s" xlink:href="#s" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+<use href="#s" xlink:href="#s" stroke="#2B2B2B" stroke-width="4" stroke-linejoin="round"/>
+
+</svg>

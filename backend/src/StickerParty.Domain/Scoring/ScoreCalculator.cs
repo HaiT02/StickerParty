@@ -1,0 +1,59 @@
+namespace StickerParty.Domain.Scoring;
+
+public sealed record Standing(Guid PlayerId, string Nickname, int Score, int Placement);
+
+public static class ScoreCalculator
+{
+    public const int PointsPerVote = 100;
+    public const int RoundWinnerBonus = 50;
+
+    /// <summary>
+    /// Points per author for one round: 100 per vote received, plus a bonus for the
+    /// most-voted creation. Tied leaders all receive the bonus. Zero votes give no bonus.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, int> CalculateRoundPoints(
+        IEnumerable<(Guid SubmissionId, Guid AuthorId)> submissions,
+        IEnumerable<Guid> votedSubmissionIds)
+    {
+        var votesPerSubmission = votedSubmissionIds
+            .GroupBy(id => id)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var points = new Dictionary<Guid, int>();
+        var topVotes = votesPerSubmission.Count == 0 ? 0 : votesPerSubmission.Values.Max();
+
+        foreach (var (submissionId, authorId) in submissions)
+        {
+            var votes = votesPerSubmission.GetValueOrDefault(submissionId);
+            var awarded = votes * PointsPerVote;
+            if (topVotes > 0 && votes == topVotes)
+            {
+                awarded += RoundWinnerBonus;
+            }
+
+            points[authorId] = points.GetValueOrDefault(authorId) + awarded;
+        }
+
+        return points;
+    }
+
+    /// <summary>Highest score first. Equal scores share a placement (1, 1, 3, ...).</summary>
+    public static IReadOnlyList<Standing> Rank(IEnumerable<(Guid PlayerId, string Nickname, int Score)> players)
+    {
+        var ordered = players
+            .OrderByDescending(p => p.Score)
+            .ThenBy(p => p.Nickname, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var standings = new List<Standing>(ordered.Count);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var placement = i > 0 && ordered[i].Score == ordered[i - 1].Score
+                ? standings[i - 1].Placement
+                : i + 1;
+            standings.Add(new Standing(ordered[i].PlayerId, ordered[i].Nickname, ordered[i].Score, placement));
+        }
+
+        return standings;
+    }
+}

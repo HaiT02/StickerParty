@@ -1,0 +1,61 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend (PostgreSQL)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "backend: build",
+      "program": "${workspaceFolder}/backend/src/StickerParty.Api/bin/Debug/net8.0/StickerParty.Api.dll",
+      "cwd": "${workspaceFolder}/backend/src/StickerParty.Api",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5080"
+      }
+    },
+    {
+      "name": "Backend (SQLite, no PostgreSQL)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "backend: build",
+      "program": "${workspaceFolder}/backend/src/StickerParty.Api/bin/Debug/net8.0/StickerParty.Api.dll",
+      "cwd": "${workspaceFolder}/backend/src/StickerParty.Api",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5080",
+        "Database__Provider": "Sqlite",
+        "ConnectionStrings__StickerParty": "Data Source=stickerparty-dev.db"
+      }
+    },
+    {
+      "name": "Frontend (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend",
+      "preLaunchTask": "frontend: dev"
+    },
+    {
+      "name": "Frontend (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend",
+      "preLaunchTask": "frontend: dev"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full stack (SQLite + Edge)",
+      "configurations": ["Backend (SQLite, no PostgreSQL)", "Frontend (Edge)"],
+      "stopAll": true
+    },
+    {
+      "name": "Full stack (PostgreSQL + Edge)",
+      "configurations": ["Backend (PostgreSQL)", "Frontend (Edge)"],
+      "stopAll": true
+    }
+  ]
+}

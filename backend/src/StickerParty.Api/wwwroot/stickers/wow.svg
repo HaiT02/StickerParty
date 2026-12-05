@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120">
+<defs><g id="s"><polygon points="60,4 68.9,21 84.3,9.5 84.9,28.7 103.8,25.1 96,42.6 114.6,47.5 100,60 114.6,72.5 96,77.4 103.8,94.9 84.9,91.3 84.3,110.5 68.9,99 60,116 51.1,99 35.7,110.5 35.1,91.3 16.2,94.9 24,77.4 5.4,72.5 20,60 5.4,47.5 24,42.6 16.2,25.1 35.1,28.7 35.7,9.5 51.1,21" fill="#F7D35C"/></g></defs>
+<use href="#s" xlink:href="#s" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+<use href="#s" xlink:href="#s" stroke="#2B2B2B" stroke-width="4" stroke-linejoin="round"/>
+<text x="60" y="71" font-family="'Comic Sans MS','Chalkboard SE','Comic Neue',cursive" font-weight="700" text-anchor="middle" font-size="30" fill="#E8574C" stroke="#2B2B2B" stroke-width="1.5" transform="rotate(-8 60 60)">WOW!</text>
+</svg>

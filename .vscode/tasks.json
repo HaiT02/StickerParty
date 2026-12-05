@@ -1,0 +1,74 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "backend: build",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/StickerParty.sln", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "backend: test",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "${workspaceFolder}/StickerParty.sln"],
+      "group": "test",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "backend: watch (SQLite)",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["watch", "run", "--project", "${workspaceFolder}/backend/src/StickerParty.Api", "--launch-profile", "http (SQLite, no PostgreSQL)"],
+      "isBackground": true,
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "frontend: dev",
+      "type": "npm",
+      "script": "dev",
+      "path": "frontend",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^x{100}$" },
+        "background": { "activelyBeginsPattern": "VITE", "activelyEndsPattern": "Local:" }
+      }
+    },
+    {
+      "label": "frontend: test",
+      "type": "npm",
+      "script": "test",
+      "path": "frontend",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "frontend: lint",
+      "type": "npm",
+      "script": "lint",
+      "path": "frontend",
+      "problemMatcher": ["$eslint-stylish"]
+    },
+    {
+      "label": "database: start (Docker)",
+      "type": "shell",
+      "command": "docker compose up -d db",
+      "problemMatcher": []
+    },
+    {
+      "label": "check: hidden characters",
+      "type": "shell",
+      "command": "node scripts/check-hidden-chars.mjs",
+      "problemMatcher": []
+    },
+    {
+      "label": "test: all",
+      "dependsOn": ["backend: test", "frontend: test"],
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

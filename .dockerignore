@@ -1,0 +1,15 @@
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/coverage
+**/TestResults
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.git
+.vs
+.vscode
+.env
+.env.*
+!.env.example

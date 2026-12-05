@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120">
+<defs><g id="s"><path d="M50 74H34C26 74 24 68 24 62V46C24 38 36 38 36 46V62H50Z" fill="#7BC67E"/><path d="M70 60H84V40C84 32 96 32 96 40V56C96 64 92 68 86 68H70Z" fill="#7BC67E"/><path d="M47 96V30C47 15 73 15 73 30V96Z" fill="#7BC67E"/><path d="M36 92H84L78 112H42Z" fill="#F6A25E"/></g></defs>
+<use href="#s" xlink:href="#s" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+<use href="#s" xlink:href="#s" stroke="#2B2B2B" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="54" cy="46" r="3" fill="#2B2B2B"/><circle cx="66" cy="46" r="3" fill="#2B2B2B"/><path d="M55 56Q60 60 65 56" fill="none" stroke="#2B2B2B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M52 74L56 76" fill="none" stroke="#2B2B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 84L68 82" fill="none" stroke="#2B2B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 30L60 26" fill="none" stroke="#2B2B2B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

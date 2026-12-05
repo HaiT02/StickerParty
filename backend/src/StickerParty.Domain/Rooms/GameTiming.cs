@@ -1,0 +1,23 @@
+namespace StickerParty.Domain.Rooms;
+
+/// <summary>Fixed timings that are not host settings.</summary>
+public static class GameTiming
+{
+    /// <summary>How long round results are shown before the next round starts.</summary>
+    public static readonly TimeSpan RoundResults = TimeSpan.FromSeconds(12);
+
+    /// <summary>Delay between each step of the Sticker Telephone reveal.</summary>
+    public static readonly TimeSpan RevealStep = TimeSpan.FromSeconds(6);
+
+    /// <summary>How long a disconnected host keeps the host role before it moves on.</summary>
+    public static readonly TimeSpan HostReconnectGrace = TimeSpan.FromSeconds(20);
+
+    /// <summary>Players disconnected this long are removed while the room is in the lobby.</summary>
+    public static readonly TimeSpan LobbyDisconnectTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>A room with nobody connected for this long is closed.</summary>
+    public static readonly TimeSpan AbandonedRoomTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>Upper bound for the number of turns in one Sticker Telephone chain.</summary>
+    public const int MaxTelephoneTurns = 24;
+}

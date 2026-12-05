@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120">
+<defs><g id="s"><path d="M20 18H100C106 18 110 22 110 28V74C110 80 106 84 100 84H52L30 106L34 84H20C14 84 10 80 10 74V28C10 22 14 18 20 18Z" fill="#FFFFFF"/></g></defs>
+<use href="#s" xlink:href="#s" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+<use href="#s" xlink:href="#s" stroke="#2B2B2B" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="40" cy="51" r="6" fill="#2B2B2B"/><circle cx="60" cy="51" r="6" fill="#2B2B2B"/><circle cx="80" cy="51" r="6" fill="#2B2B2B"/>
+</svg>

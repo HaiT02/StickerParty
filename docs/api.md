@@ -1,0 +1,67 @@
+# API reference
+
+All JSON uses camelCase; enums are camelCase strings (`"competitive"`, `"voting"`). Errors are
+[RFC 9457 ProblemDetails](https://www.rfc-editor.org/rfc/rfc9457) with an extra `code` that the frontend can rely on.
+
+## Authentication
+
+`POST /api/guests` returns a signed JWT for a guest. Send it as `Authorization: Bearer <token>` to REST endpoints.
+The SignalR client sends it as the `access_token` query parameter, which the server only accepts on `/hubs/*`
+(WebSockets cannot set headers). The token's `sub` claim is the player id.
+
+## REST endpoints
+
+| Method | Path                         | Auth | Description                                                       | Success |
+| ------ | ---------------------------- | ---- | ----------------------------------------------------------------- | ------- |
+| POST   | `/api/guests`                | –    | Create a guest `{ nickname }` → `{ userId, nickname, token, expiresAt }`. Rate limited. | 201 |
+| PUT    | `/api/guests/me`             | yes  | Change nickname, returns a new token.                             | 200     |
+| POST   | `/api/rooms`                 | yes  | Create a room; the caller becomes host. Rate limited.             | 201     |
+| GET    | `/api/rooms/{code}`          | –    | Room summary `{ code, playerCount, maxPlayers, phase, isJoinable }`. | 200  |
+| POST   | `/api/rooms/{code}/players`  | yes  | Join a room (checked before the SignalR connection is opened).    | 200     |
+| GET    | `/api/rooms/{code}/matches`  | –    | Recent finished matches with final standings.                     | 200     |
+| GET    | `/api/stickers?search=&category=` | – | Sticker library, cached for 5 minutes.                          | 200     |
+| GET    | `/health`                    | –    | Liveness plus a database check.                                   | 200     |
+
+## SignalR hub: `/hubs/game`
+
+Client → server methods. Every method requires a guest token. Rule violations come back as a `HubException` whose
+message is safe to show to the player.
+
+| Method                          | Who          | When                    |
+| ------------------------------- | ------------ | ----------------------- |
+| `JoinRoom(code)` → `RoomState`  | room member  | any time (also used to resume after a reload) |
+| `LeaveRoom()`                   | member       | any time                |
+| `UpdateSettings(settings)`      | host         | lobby                   |
+| `StartMatch()`                  | host         | lobby, at least 2 players present |
+| `SubmitComposition(composition)`| player       | creating (Telephone: only on your turn) |
+| `CastVote(submissionId)`        | player       | voting; not your own submission, once per round |
+| `Advance()`                     | host         | skip the rest of the current timer |
+| `ReturnToLobby()`               | host         | match over (rematch)    |
+
+Server → client event: **`roomState`** – a full snapshot for *that* player. It includes `serverNow` and
+`phaseEndsAt` so the client can show an accurate countdown, and it only contains what the player may see: during
+voting, submissions are anonymous (`authorId` is `null`, `isYours` marks your own); in Telephone, the prompt is only
+sent to the first contributor and during the reveal.
+
+## Error codes
+
+| `code`                | HTTP | Meaning                                         |
+| --------------------- | ---- | ----------------------------------------------- |
+| `invalid_nickname`    | 400  | Empty, too long (20+) or contains control characters |
+| `invalid_room_code`   | 400  | Not 5 characters from the room-code alphabet    |
+| `invalid_settings`    | 400  | A setting is outside its allowed range          |
+| `invalid_composition` | 400  | Empty or malformed creation                     |
+| `not_enough_players`  | 400  | Fewer than 2 present players                    |
+| `not_in_room`         | 400  | Caller is not a member of the room              |
+| `not_your_turn`       | 400  | Telephone: another player is creating           |
+| `unknown_submission`  | 400  | Vote for a submission that does not exist       |
+| `self_vote`           | 400  | Vote for your own creation                      |
+| `not_host`            | 403  | Host-only action                                |
+| `room_not_found`      | 404  | No such room (or it was cleaned up)             |
+| `room_full`           | 409  | Room has reached max players                    |
+| `match_in_progress`   | 409  | New players cannot join mid-match               |
+| `nickname_taken`      | 409  | Someone in the room already uses that nickname  |
+| `wrong_phase`         | 409  | Action not allowed in the current phase         |
+| `already_submitted`   | 409  | Creation already sent this round                |
+| `already_voted`       | 409  | Vote already cast this round                    |
+| –                     | 429  | Rate limit exceeded (`Retry-After` header)      |

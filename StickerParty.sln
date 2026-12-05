@@ -1,0 +1,61 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "backend", "backend", "{A5E8BE25-36B9-496D-8111-E88435E4A7EE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{98EB86EF-E5AE-4ED0-AEC0-3DDCE4B675D9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StickerParty.Api", "backend\src\StickerParty.Api\StickerParty.Api.csproj", "{C3AE0E2F-5695-44CF-9286-8F39D1C06722}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StickerParty.Domain", "backend\src\StickerParty.Domain\StickerParty.Domain.csproj", "{7F325A29-F855-4ED4-B8C2-4916B2D295C1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StickerParty.Infrastructure", "backend\src\StickerParty.Infrastructure\StickerParty.Infrastructure.csproj", "{FE027829-4BE1-4EB4-9E8C-B59F69CA08AA}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{ABE18E53-C873-48B1-9FB2-5C086EC9612B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StickerParty.Api.Tests", "backend\tests\StickerParty.Api.Tests\StickerParty.Api.Tests.csproj", "{A15AAE00-1605-4145-89AF-9A109814875F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StickerParty.Domain.Tests", "backend\tests\StickerParty.Domain.Tests\StickerParty.Domain.Tests.csproj", "{2E37D52B-6111-46BF-9129-C40FA845D20A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C3AE0E2F-5695-44CF-9286-8F39D1C06722}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C3AE0E2F-5695-44CF-9286-8F39D1C06722}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C3AE0E2F-5695-44CF-9286-8F39D1C06722}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C3AE0E2F-5695-44CF-9286-8F39D1C06722}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F325A29-F855-4ED4-B8C2-4916B2D295C1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F325A29-F855-4ED4-B8C2-4916B2D295C1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F325A29-F855-4ED4-B8C2-4916B2D295C1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F325A29-F855-4ED4-B8C2-4916B2D295C1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FE027829-4BE1-4EB4-9E8C-B59F69CA08AA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FE027829-4BE1-4EB4-9E8C-B59F69CA08AA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FE027829-4BE1-4EB4-9E8C-B59F69CA08AA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FE027829-4BE1-4EB4-9E8C-B59F69CA08AA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A15AAE00-1605-4145-89AF-9A109814875F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A15AAE00-1605-4145-89AF-9A109814875F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A15AAE00-1605-4145-89AF-9A109814875F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A15AAE00-1605-4145-89AF-9A109814875F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2E37D52B-6111-46BF-9129-C40FA845D20A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2E37D52B-6111-46BF-9129-C40FA845D20A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2E37D52B-6111-46BF-9129-C40FA845D20A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2E37D52B-6111-46BF-9129-C40FA845D20A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{98EB86EF-E5AE-4ED0-AEC0-3DDCE4B675D9} = {A5E8BE25-36B9-496D-8111-E88435E4A7EE}
+		{C3AE0E2F-5695-44CF-9286-8F39D1C06722} = {98EB86EF-E5AE-4ED0-AEC0-3DDCE4B675D9}
+		{7F325A29-F855-4ED4-B8C2-4916B2D295C1} = {98EB86EF-E5AE-4ED0-AEC0-3DDCE4B675D9}
+		{FE027829-4BE1-4EB4-9E8C-B59F69CA08AA} = {98EB86EF-E5AE-4ED0-AEC0-3DDCE4B675D9}
+		{ABE18E53-C873-48B1-9FB2-5C086EC9612B} = {A5E8BE25-36B9-496D-8111-E88435E4A7EE}
+		{A15AAE00-1605-4145-89AF-9A109814875F} = {ABE18E53-C873-48B1-9FB2-5C086EC9612B}
+		{2E37D52B-6111-46BF-9129-C40FA845D20A} = {ABE18E53-C873-48B1-9FB2-5C086EC9612B}
+	EndGlobalSection
+EndGlobal

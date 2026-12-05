@@ -1,0 +1,139 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using StickerParty.Api.Contracts;
+
+namespace StickerParty.Api.Auth;
+
+/// <summary>Claim names used in guest tokens.</summary>
+public static class GuestClaims
+{
+    public const string UserId = "sub";
+    public const string Nickname = "name";
+}
+
+public sealed class JwtOptions
+{
+    public const string SectionName = "Jwt";
+
+    [Required]
+    public string Issuer { get; init; } = "sticker-party";
+
+    [Required]
+    public string Audience { get; init; } = "sticker-party";
+
+    /// <summary>HMAC key. Must be at least 32 characters. Never commit a production key.</summary>
+    [Required]
+    [MinLength(32)]
+    public string SigningKey { get; init; } = string.Empty;
+
+    [Range(1, 720)]
+    public int LifetimeHours { get; init; } = 168;
+
+    public SymmetricSecurityKey CreateSigningKey() => new(Encoding.UTF8.GetBytes(SigningKey));
+}
+
+/// <summary>Issues signed JWTs for guest players (no passwords or accounts).</summary>
+public sealed class GuestTokenService(IOptions<JwtOptions> options, TimeProvider time)
+{
+    private readonly JsonWebTokenHandler _handler = new();
+
+    public GuestResponse Issue(Guid userId, string nickname)
+    {
+        var jwt = options.Value;
+        var now = time.GetUtcNow();
+        var expiresAt = now.AddHours(jwt.LifetimeHours);
+
+        var token = _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = jwt.Issuer,
+            Audience = jwt.Audience,
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime,
+            Expires = expiresAt.UtcDateTime,
+            Subject = new ClaimsIdentity(
+            [
+                new Claim(GuestClaims.UserId, userId.ToString()),
+                new Claim(GuestClaims.Nickname, nickname),
+            ]),
+            SigningCredentials = new SigningCredentials(jwt.CreateSigningKey(), SecurityAlgorithms.HmacSha256),
+        });
+
+        return new GuestResponse(userId, nickname, token, expiresAt);
+    }
+}
+
+/// <summary>Lets SignalR address users by the guest id in the token.</summary>
+public sealed class SubjectUserIdProvider : IUserIdProvider
+{
+    public string? GetUserId(HubConnectionContext connection) =>
+        connection.User?.FindFirst(GuestClaims.UserId)?.Value;
+}
+
+public static class ClaimsPrincipalExtensions
+{
+    public static Guid GetUserId(this ClaimsPrincipal principal)
+    {
+        var value = principal.FindFirst(GuestClaims.UserId)?.Value;
+        return Guid.TryParse(value, out var id)
+            ? id
+            : throw new InvalidOperationException("The authenticated user has no valid id claim.");
+    }
+
+    public static string GetNickname(this ClaimsPrincipal principal) =>
+        principal.FindFirst(GuestClaims.Nickname)?.Value ?? "Player";
+}
+
+public static class GuestAuthenticationExtensions
+{
+    public static IServiceCollection AddGuestAuthentication(this IServiceCollection services)
+    {
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddSingleton<GuestTokenService>();
+        services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
+            {
+                var jwt = jwtOptions.Value;
+                bearer.MapInboundClaims = false;
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidIssuer = jwt.Issuer,
+                    ValidAudience = jwt.Audience,
+                    IssuerSigningKey = jwt.CreateSigningKey(),
+                    NameClaimType = GuestClaims.Nickname,
+                    ClockSkew = TimeSpan.FromMinutes(1),
+                };
+
+                // Browsers cannot send headers on WebSocket requests, so SignalR passes
+                // the token in the query string. Only accept that for the hub endpoint.
+                bearer.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+                        if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                        {
+                            context.Token = accessToken;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
+            });
+
+        services.AddAuthorization();
+        return services;
+    }
+}

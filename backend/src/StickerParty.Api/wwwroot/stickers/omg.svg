@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120" width="120" height="120">
+<defs><g id="s"><path d="M20 30C30 10 90 10 100 30C118 40 118 80 100 90C90 108 30 108 20 90C2 80 2 40 20 30Z" fill="#B9A7F2"/></g></defs>
+<use href="#s" xlink:href="#s" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+<use href="#s" xlink:href="#s" stroke="#2B2B2B" stroke-width="4" stroke-linejoin="round"/>
+<text x="60" y="74" font-family="'Comic Sans MS','Chalkboard SE','Comic Neue',cursive" font-weight="700" text-anchor="middle" font-size="36" fill="#2B2B2B" transform="rotate(5 60 60)">OMG</text>
+</svg>

@@ -1,0 +1,134 @@
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
+using StickerParty.Api.Contracts;
+using StickerParty.Api.Tests.Infrastructure;
+using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Rooms;
+
+namespace StickerParty.Api.Tests;
+
+public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<StickerPartyFactory>
+{
+    [Fact]
+    public async Task Two_players_can_play_a_full_competitive_match_and_it_is_saved()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam, code) = (game.Host, game.Sam, game.Code);
+
+        await host.Connection.InvokeAsync("UpdateSettings", new RoomSettingsDto(GameMode.Competitive, 1, 30, 15, 4));
+        await sam.WaitForAsync(s => s.Settings.Rounds == 1);
+
+        await host.Connection.InvokeAsync("StartMatch");
+        var creating = await sam.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+        Assert.False(string.IsNullOrEmpty(creating.Competitive!.Prompt));
+        Assert.Empty(creating.Competitive.Submissions); // nothing is revealed while creating
+
+        await host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+        await sam.WaitForAsync(s => s.Players.Any(p => p.Id == host.Guest.UserId && p.HasSubmitted));
+        await sam.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
+
+        var voting = await host.WaitForAsync(s => s.Phase == RoomPhase.Voting);
+        Assert.Equal(2, voting.Competitive!.Submissions.Count);
+        Assert.All(voting.Competitive.Submissions, s => Assert.Null(s.AuthorNickname)); // anonymous
+
+        await VoteForOtherAsync(host);
+        await VoteForOtherAsync(sam);
+
+        var results = await host.WaitForAsync(s => s.Phase == RoomPhase.RoundResults);
+        Assert.All(results.Competitive!.Submissions, s => Assert.Equal(1, s.Votes));
+        Assert.NotNull(results.Standings);
+
+        await host.Connection.InvokeAsync("Advance");
+        var over = await sam.WaitForAsync(s => s.Phase == RoomPhase.MatchOver);
+        Assert.All(over.Standings!, s => Assert.Equal(1, s.Placement));
+        Assert.Single(over.Competitive!.Highlights);
+
+        using var client = factory.CreateClient();
+        var history = await client.GetFromJsonAsync<List<MatchSummaryResponse>>($"/api/rooms/{code}/matches", StickerPartyFactory.Json);
+        var saved = Assert.Single(history!);
+        Assert.Equal(GameMode.Competitive, saved.Mode);
+        Assert.Equal(2, saved.Standings.Count);
+    }
+
+    [Fact]
+    public async Task Rule_violations_are_reported_to_the_caller()
+    {
+        await using var game = await TwoPlayerGameAsync();
+
+        var notHost = await Assert.ThrowsAsync<HubException>(() => game.Sam.Connection.InvokeAsync("StartMatch"));
+        Assert.Contains("Only the host", notHost.Message, StringComparison.Ordinal);
+
+        await game.Host.Connection.InvokeAsync("StartMatch");
+        await game.Host.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+
+        var unknownSticker = await Assert.ThrowsAsync<HubException>(() =>
+            game.Host.Connection.InvokeAsync("SubmitComposition", Drawing("not-a-sticker")));
+        Assert.Contains("sticker", unknownSticker.Message, StringComparison.Ordinal);
+
+        await game.Host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+        await game.Sam.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
+        var voting = await game.Host.WaitForAsync(s => s.Phase == RoomPhase.Voting);
+        var own = voting.Competitive!.Submissions.Single(s => s.IsYours);
+
+        var selfVote = await Assert.ThrowsAsync<HubException>(() => game.Host.Connection.InvokeAsync("CastVote", own.Id));
+        Assert.Contains("own creation", selfVote.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Joining_the_hub_without_joining_the_room_first_is_rejected()
+    {
+        var host = await factory.CreateGuestAsync("Host");
+        var code = await factory.CreateRoomAsync(host);
+        var stranger = await factory.CreateGuestAsync("Stranger");
+        await using var client = await PlayerClient.ConnectAsync(factory, stranger);
+
+        await Assert.ThrowsAsync<HubException>(() => client.JoinRoomAsync(code));
+    }
+
+    [Fact]
+    public async Task Lobby_updates_reach_everyone_and_disconnects_are_visible()
+    {
+        await using var game = await TwoPlayerGameAsync();
+
+        var hostView = await game.Host.WaitForAsync(s => s.Players.Count == 2 && s.Players.All(p => p.IsConnected));
+        Assert.Equal(game.Host.Guest.UserId, hostView.HostId);
+
+        await game.Sam.Connection.StopAsync();
+
+        await game.Host.WaitForAsync(s => s.Players.Single(p => p.Id == game.Sam.Guest.UserId).IsConnected == false);
+    }
+
+    private static Composition Drawing(string stickerId) =>
+        new([new CompositionItem { Id = "item-1", Kind = CompositionItemKind.Sticker, StickerId = stickerId, X = 0.5, Y = 0.5 }]);
+
+    private static async Task VoteForOtherAsync(PlayerClient player)
+    {
+        var state = await player.WaitForAsync(s => s.Phase == RoomPhase.Voting);
+        var other = state.Competitive!.Submissions.First(s => !s.IsYours);
+        await player.Connection.InvokeAsync("CastVote", other.Id);
+    }
+
+    private async Task<Game> TwoPlayerGameAsync()
+    {
+        var hostGuest = await factory.CreateGuestAsync("Alex");
+        var code = await factory.CreateRoomAsync(hostGuest);
+        var samGuest = await factory.CreateGuestAsync("Sam");
+        (await factory.JoinRoomAsync(samGuest, code)).EnsureSuccessStatusCode();
+
+        var host = await PlayerClient.ConnectAsync(factory, hostGuest);
+        var sam = await PlayerClient.ConnectAsync(factory, samGuest);
+        await host.JoinRoomAsync(code);
+        await sam.JoinRoomAsync(code);
+        return new Game(host, sam, code);
+    }
+
+    private sealed record Game(PlayerClient Host, PlayerClient Sam, string Code) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await Host.DisposeAsync();
+            await Sam.DisposeAsync();
+        }
+    }
+}

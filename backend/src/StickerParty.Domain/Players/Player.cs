@@ -1,0 +1,47 @@
+namespace StickerParty.Domain.Players;
+
+/// <summary>A guest player inside a room. Identity is the guest user id.</summary>
+public sealed class Player
+{
+    internal Player(Guid id, string nickname, DateTimeOffset joinedAt)
+    {
+        Id = id;
+        Nickname = nickname;
+        JoinedAt = joinedAt;
+        // A player counts as disconnected until a real-time connection is opened.
+        DisconnectedAt = joinedAt;
+    }
+
+    public Guid Id { get; }
+
+    public string Nickname { get; internal set; }
+
+    public DateTimeOffset JoinedAt { get; }
+
+    public bool IsConnected { get; private set; }
+
+    public DateTimeOffset? DisconnectedAt { get; private set; }
+
+    /// <summary>True when the player left during a match. They are removed when the match ends.</summary>
+    public bool HasLeft { get; internal set; }
+
+    public int Score { get; internal set; }
+
+    /// <summary>Connected and still part of the room.</summary>
+    public bool IsPresent => IsConnected && !HasLeft;
+
+    internal void MarkConnected()
+    {
+        IsConnected = true;
+        DisconnectedAt = null;
+    }
+
+    internal void MarkDisconnected(DateTimeOffset now)
+    {
+        if (IsConnected || DisconnectedAt is null)
+        {
+            IsConnected = false;
+            DisconnectedAt = now;
+        }
+    }
+}
