@@ -291,13 +291,21 @@ public sealed class GameRoom
                 CurrentMatch.Exquisite = new ExquisiteGame(order, themes);
                 BeginStep(0, now);
                 break;
+            case MatchFlow.Studio:
+                // Everyone starts on a blank picture of their own, and nothing ends on a timer.
+                CurrentMatch.Studio = new SoloStudio();
+                foreach (var playerId in order)
+                {
+                    AddSoloPicture(playerId, now);
+                }
+
+                Phase = RoomPhase.Creating;
+                PhaseEndsAt = null;
+                break;
         }
     }
 
-    /// <summary>
-    /// Host skips the wait on the round results or reveals the next telephone step. In Solo it shows
-    /// the pictures without waiting for everyone, or starts the next picture.
-    /// </summary>
+    /// <summary>Host skips the wait on the round results or reveals the next telephone step.</summary>
     public void Advance(Guid requestedBy, DateTimeOffset now)
     {
         RequireHost(requestedBy);
@@ -305,14 +313,6 @@ public sealed class GameRoom
 
         switch (Phase)
         {
-            case RoomPhase.Creating when CurrentMatch!.Mode == GameMode.Solo:
-                if (CurrentMatch.CurrentRound!.Submissions.Count == 0)
-                {
-                    throw new GameRuleException(ErrorCodes.WrongPhase, "Nobody has finished a picture yet.");
-                }
-
-                EndCreating(now);
-                break;
             case RoomPhase.RoundResults:
                 FinishRoundResults(now);
                 break;
@@ -325,20 +325,6 @@ public sealed class GameRoom
             default:
                 throw new GameRuleException(ErrorCodes.WrongPhase, "There is nothing to skip right now.");
         }
-    }
-
-    /// <summary>Solo: the host ends the match after a picture, and everything made is shown.</summary>
-    public void FinishSolo(Guid requestedBy, DateTimeOffset now)
-    {
-        RequireHost(requestedBy);
-        RequirePhase("You can finish once everyone's picture is shown.", RoomPhase.RoundResults);
-        if (CurrentMatch!.Mode != GameMode.Solo)
-        {
-            throw new GameRuleException(ErrorCodes.WrongPhase, "Only a Solo match can be ended early.");
-        }
-
-        Touch(now);
-        FinishMatch(now);
     }
 
     public void ReturnToLobby(Guid requestedBy, DateTimeOffset now)
@@ -425,6 +411,9 @@ public sealed class GameRoom
                 BeginTurn(chain.TurnIndex + 1, now);
                 break;
             }
+
+            case MatchFlow.Studio:
+                throw new GameRuleException(ErrorCodes.WrongPhase, "Solo pictures are saved as you make them.");
 
             case MatchFlow.Sections:
             {
@@ -625,6 +614,173 @@ public sealed class GameRoom
         }
     }
 
+    // ---------------------------------------------------------------- solo
+
+    /// <summary>Solo: starts a new, blank picture for the player and switches them to it.</summary>
+    public SoloPicture NewSoloPicture(Guid userId, DateTimeOffset now)
+    {
+        var player = RequireMember(userId);
+        var studio = RequireStudio();
+        if (studio.CountOwnedBy(player.Id) >= GameTiming.MaxSoloPicturesPerPlayer)
+        {
+            throw new GameRuleException(
+                ErrorCodes.InvalidComposition,
+                $"You can make at most {GameTiming.MaxSoloPicturesPerPlayer} pictures in one game. Go back to one of them instead.");
+        }
+
+        Touch(now);
+        return AddSoloPicture(player.Id, now);
+    }
+
+    /// <summary>Solo: works on an earlier picture again, or on one the player was allowed to help with.</summary>
+    public void OpenSoloPicture(Guid userId, Guid pictureId, DateTimeOffset now)
+    {
+        var player = RequireMember(userId);
+        var picture = RequireSoloPicture(pictureId);
+        if (!picture.CanEdit(player.Id))
+        {
+            throw new GameRuleException(ErrorCodes.NotYourTurn, "Ask the owner if you may help with that picture first.");
+        }
+
+        RequireStudio().Open(player.Id, picture.Id);
+        Touch(now);
+    }
+
+    /// <summary>Solo: a change to a picture by its owner or a helper, merged with what others changed.</summary>
+    public void EditSoloPicture(Guid userId, Guid pictureId, CompositionEdit edit, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        var player = RequireMember(userId);
+        var picture = RequireSoloPicture(pictureId);
+        if (!picture.CanEdit(player.Id))
+        {
+            throw new GameRuleException(ErrorCodes.NotYourTurn, "Only the owner and the helpers they let in can change this picture.");
+        }
+
+        if (edit.IsEmpty)
+        {
+            return;
+        }
+
+        // The merged picture goes through the same limits as any other picture: every sticker and
+        // stroke in it was checked when it was sent, so only the sizes and the room's rules are left.
+        var merged = Composition.Sanitize(edit.ApplyTo(picture.Composition), _ => true);
+        CheckRules(CurrentMatch!.Settings, Composition.Empty, merged, picture.StickerPack);
+
+        picture.Composition = merged;
+        picture.ChangedBy(player.Id);
+        picture.Version++;
+        picture.UpdatedAt = now;
+        Touch(now);
+    }
+
+    /// <summary>Solo: asks the owner of a picture whether the player may help with it.</summary>
+    public void AskToHelp(Guid userId, Guid pictureId, DateTimeOffset now)
+    {
+        var player = RequireMember(userId);
+        var studio = RequireStudio();
+        var picture = RequireSoloPicture(pictureId);
+        if (picture.CanEdit(player.Id))
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "You can already work on this picture.");
+        }
+
+        if (studio.HasAsked(picture.Id, player.Id))
+        {
+            throw new GameRuleException(ErrorCodes.AlreadySubmitted, "You already asked. Wait for an answer.");
+        }
+
+        studio.Ask(new HelpRequest(picture.Id, player.Id, now));
+        Touch(now);
+    }
+
+    /// <summary>Solo: the owner lets someone help with a picture, or says no thanks.</summary>
+    public void AnswerHelp(Guid userId, Guid pictureId, Guid requesterId, bool allow, DateTimeOffset now)
+    {
+        var owner = RequireMember(userId);
+        var studio = RequireStudio();
+        var picture = RequireSoloPicture(pictureId);
+        if (picture.OwnerId != owner.Id)
+        {
+            throw new GameRuleException(ErrorCodes.NotYourTurn, "Only the owner of a picture decides who helps with it.");
+        }
+
+        if (!studio.Answer(picture.Id, requesterId, allow))
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "That request is no longer open.");
+        }
+
+        if (allow && FindPlayer(requesterId) is { HasLeft: false })
+        {
+            picture.AddHelper(requesterId);
+        }
+
+        Touch(now);
+    }
+
+    /// <summary>Solo: the owner sends a helper away, or a helper stops helping.</summary>
+    public void StopHelping(Guid userId, Guid pictureId, Guid helperId, DateTimeOffset now)
+    {
+        var player = RequireMember(userId);
+        var studio = RequireStudio();
+        var picture = RequireSoloPicture(pictureId);
+        if (player.Id != picture.OwnerId && player.Id != helperId)
+        {
+            throw new GameRuleException(ErrorCodes.NotYourTurn, "Only the owner or the helper can do that.");
+        }
+
+        if (!picture.RemoveHelper(helperId))
+        {
+            return;
+        }
+
+        // The helper goes back to their own latest picture.
+        if (studio.ActivePictureOf(helperId)?.Id == picture.Id)
+        {
+            var own = studio.Pictures.LastOrDefault(p => p.OwnerId == helperId);
+            if (own is null)
+            {
+                studio.Close(helperId);
+            }
+            else
+            {
+                studio.Open(helperId, own.Id);
+            }
+        }
+
+        Touch(now);
+    }
+
+    /// <summary>Solo: the host ends the match, and every picture is shown.</summary>
+    public void FinishSolo(Guid requestedBy, DateTimeOffset now)
+    {
+        RequireHost(requestedBy);
+        RequireStudio();
+        Touch(now);
+        FinishMatch(now);
+    }
+
+    private SoloPicture AddSoloPicture(Guid ownerId, DateTimeOffset now)
+    {
+        var picture = new SoloPicture(Guid.NewGuid(), ownerId, Prompts.Next(), DealStickerPack(CurrentMatch!.Settings), now);
+        CurrentMatch.Studio!.Add(picture);
+        return picture;
+    }
+
+    private SoloStudio RequireStudio()
+    {
+        if (Phase != RoomPhase.Creating || CurrentMatch?.Studio is not { } studio)
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "That only works during a Solo game.");
+        }
+
+        return studio;
+    }
+
+    private SoloPicture RequireSoloPicture(Guid pictureId) =>
+        RequireStudio().Find(pictureId)
+        ?? throw new GameRuleException(ErrorCodes.UnknownSubmission, "That picture does not exist.");
+
     // ---------------------------------------------------------------- timers
 
     /// <summary>
@@ -690,6 +846,9 @@ public sealed class GameRoom
                     case MatchFlow.Sections:
                         EndStep(now);
                         break;
+                    case MatchFlow.Studio:
+                        PhaseEndsAt = null; // Solo has no timer
+                        break;
                 }
 
                 break;
@@ -737,7 +896,7 @@ public sealed class GameRoom
 
         match.AddRound(round);
         Phase = RoomPhase.Creating;
-        PhaseEndsAt = GameModes.IsUntimed(match.Mode) ? null : now.AddSeconds(seconds);
+        PhaseEndsAt = now.AddSeconds(seconds);
     }
 
     private CompetitiveRound SceneRound(int number, IReadOnlyList<string>? pack)
@@ -842,8 +1001,7 @@ public sealed class GameRoom
     private void EndCreating(DateTimeOffset now)
     {
         var round = CurrentMatch!.CurrentRound!;
-        // Solo has no votes: the pictures are just shown.
-        if (round.Submissions.Count == 0 || !GameModes.IsScored(CurrentMatch.Mode))
+        if (round.Submissions.Count == 0)
         {
             round.SetPoints(new Dictionary<Guid, int>());
             ShowRoundResults(now);
@@ -901,15 +1059,13 @@ public sealed class GameRoom
     private void ShowRoundResults(DateTimeOffset now)
     {
         Phase = RoomPhase.RoundResults;
-        // Solo waits for the host to pick "another picture" or "finish".
-        PhaseEndsAt = GameModes.IsUntimed(CurrentMatch!.Mode) ? null : now.Add(GameTiming.RoundResults);
+        PhaseEndsAt = now.Add(GameTiming.RoundResults);
     }
 
     private void FinishRoundResults(DateTimeOffset now)
     {
         var match = CurrentMatch!;
-        var rounds = match.Mode == GameMode.Solo ? GameTiming.MaxSoloPictures : match.Settings.Rounds;
-        if (match.CurrentRound!.Number < rounds)
+        if (match.CurrentRound!.Number < match.Settings.Rounds)
         {
             BeginRound(match.CurrentRound.Number + 1, now);
         }
@@ -1154,7 +1310,17 @@ public sealed class GameRoom
         List<CompletedSubmission> submissions;
         List<Vote> votes;
 
-        if (match.Exquisite is { } game)
+        if (match.Studio is { } studio)
+        {
+            // Each picture is kept like a round with one creation; blank ones are left out.
+            var kept = studio.Pictures.Where(p => !p.Composition.IsEmpty).ToList();
+            rounds = kept.Select((p, i) => new CompletedRound(i + 1, p.Idea)).ToList();
+            submissions = kept
+                .Select((p, i) => new CompletedSubmission(p.Id, i + 1, p.OwnerId, p.Composition, p.UpdatedAt))
+                .ToList();
+            votes = [];
+        }
+        else if (match.Exquisite is { } game)
         {
             rounds = game.Creatures.Select(c => new CompletedRound(c.Number, c.Theme)).ToList();
             submissions = game.Creatures
@@ -1188,6 +1354,7 @@ public sealed class GameRoom
         {
             MatchFlow.Rounds => match.Rounds.Count,
             MatchFlow.Sections => 1,
+            MatchFlow.Studio => rounds.Count,
             _ => match.Settings.Rounds,
         };
         return new CompletedMatch(match.Id, Id, Code, match.Mode, roundCount, match.StartedAt, endedAt, rounds, submissions, votes, GetStandings());

@@ -166,7 +166,44 @@ public sealed record RoomStateDto(
     ExquisiteStateDto? Exquisite = null,
     GameMode? MatchMode = null,
     PromptWritingDto? PromptWriting = null,
-    DateTimeOffset? PlayStartsAt = null);
+    DateTimeOffset? PlayStartsAt = null,
+    SoloStudioDto? Solo = null);
+
+/// <summary>Solo: everyone's pictures.</summary>
+/// <param name="YourPictureId">The picture the viewer is working on, if any.</param>
+/// <param name="Pictures">Every picture, oldest first.</param>
+/// <param name="HelpRequests">People asking the viewer whether they may help with one of the viewer's pictures.</param>
+/// <param name="MaxPicturesEach">How many pictures one player can start.</param>
+public sealed record SoloStudioDto(
+    Guid? YourPictureId,
+    IReadOnlyList<SoloPictureDto> Pictures,
+    IReadOnlyList<HelpRequestDto> HelpRequests,
+    int MaxPicturesEach);
+
+/// <param name="Composition">
+/// Sent when the viewer can work on the picture, when someone is working on it right now (so others
+/// can watch), and at the end. Otherwise null, to keep the snapshot small.
+/// </param>
+/// <param name="Version">Goes up with every change.</param>
+/// <param name="HelperIds">Who the owner lets help right now.</param>
+/// <param name="MadeWithIds">Everyone besides the owner who changed the picture, even if they stopped helping.</param>
+/// <param name="WorkingIds">Who has this picture open right now.</param>
+/// <param name="YourRequest">The viewer's request to help: "pending", "declined" or null.</param>
+public sealed record SoloPictureDto(
+    Guid Id,
+    Guid OwnerId,
+    string OwnerNickname,
+    string Idea,
+    Composition? Composition,
+    int Version,
+    IReadOnlyList<Guid> HelperIds,
+    IReadOnlyList<Guid> MadeWithIds,
+    IReadOnlyList<Guid> WorkingIds,
+    bool CanEdit,
+    string? YourRequest,
+    IReadOnlyList<string>? StickerPack);
+
+public sealed record HelpRequestDto(Guid PictureId, Guid RequesterId, string RequesterNickname);
 
 /// <summary>Before the first round, while everyone writes a prompt.</summary>
 /// <param name="YourPrompt">What the viewer wrote, once they have.</param>

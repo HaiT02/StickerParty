@@ -31,7 +31,9 @@ export type EditorAction =
   | { type: 'clearDrawing' }
   | { type: 'clear' }
   | { type: 'undo' }
-  | { type: 'load'; items: CompositionItem[] };
+  | { type: 'load'; items: CompositionItem[] }
+  /** Solo: someone else changed the picture; the undo history is adjusted to match. */
+  | { type: 'sync'; items: CompositionItem[]; history: CompositionItem[][] };
 
 export function createEditorState(items: CompositionItem[] = []): EditorState {
   return { items, selectedId: null, history: [] };
@@ -123,6 +125,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case 'load':
       return createEditorState(action.items.map(sanitize));
+    case 'sync':
+      return {
+        items: action.items,
+        history: action.history,
+        selectedId: action.items.some((item) => item.id === state.selectedId) ? state.selectedId : null,
+      };
   }
 }
 

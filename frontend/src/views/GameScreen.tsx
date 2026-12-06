@@ -11,6 +11,7 @@ import { CreatureRevealView, ExquisiteTurnView } from './ExquisiteViews';
 import { LobbyView } from './LobbyView';
 import { PromptWritingView } from './PromptWritingView';
 import { MatchOverView, RoundResultsView } from './ResultsViews';
+import { SoloStudioView } from './SoloStudioView';
 import { ChainRevealView, TelephoneTurnView, TelephoneWaitingView } from './TelephoneViews';
 import { VotingView } from './VotingView';
 
@@ -25,6 +26,7 @@ function phaseTitle(room: RoomState): string {
     case 'writingPrompts':
       return 'Write a prompt!';
     case 'creating':
+      if (room.solo) return 'Solo: make anything!';
       if (e) return `Part ${e.step} of ${e.totalSteps}: ${e.section ?? 'create'}!`;
       if (t) return t.isYourTurn ? 'Your turn!' : mode;
       if (c?.versus) {
@@ -32,18 +34,17 @@ function phaseTitle(room: RoomState): string {
           ? `Round ${c.roundNumber} of ${c.totalRounds}: duel!`
           : `Round ${c.roundNumber} of ${c.totalRounds}: you judge`;
       }
-      if (room.matchMode === 'solo') return c ? `Picture ${c.roundNumber}: make anything!` : 'Make anything!';
       return c ? `Round ${c.roundNumber} of ${c.totalRounds}: create!` : 'Create!';
     case 'voting':
       if (room.matchMode === 'secretPrompt') return c ? `Round ${c.roundNumber}: guess!` : 'Guess!';
       if (room.matchMode === 'versus') return c ? `Round ${c.roundNumber}: pick the winners!` : 'Vote!';
       return c ? `Round ${c.roundNumber}: vote!` : 'Vote!';
     case 'roundResults':
-      return room.matchMode === 'solo' ? 'Look what you made!' : 'Round results';
+      return 'Round results';
     case 'chainReveal':
       return 'The big reveal';
     case 'matchOver':
-      return room.matchMode === 'solo' ? 'All your pictures' : 'Match over';
+      return room.matchMode === 'solo' ? 'All the pictures' : 'Match over';
   }
 }
 
@@ -93,6 +94,7 @@ function renderPhase(room: RoomState, actions: GameActions) {
         room.promptWriting && <PromptWritingView room={room} writing={room.promptWriting} actions={actions} />
       );
     case 'creating':
+      if (room.solo) return <SoloStudioView room={room} studio={room.solo} actions={actions} />;
       if (exquisite) {
         return <ExquisiteTurnView key={exquisite.step} room={room} game={exquisite} actions={actions} />;
       }

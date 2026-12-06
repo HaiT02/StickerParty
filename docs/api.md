@@ -48,19 +48,25 @@ message is safe to show to the player.
 | `JoinRoom(code)` → `RoomState`  | room member  | any time (also used to resume after a reload) |
 | `LeaveRoom()`                   | member       | any time                |
 | `UpdateSettings(settings)`      | host         | lobby (see settings below) |
-| `StartMatch()`                  | host         | lobby, at least 2 players present (Versus: 3) |
+| `StartMatch()`                  | host         | lobby, at least 2 players present (Versus: 3, Solo: 1) |
 | `SubmitComposition(composition)`| player       | creating (chain modes: only on your turn; Exquisite Stickers: once per part) |
 | `SubmitWrittenPrompt(prompt)`   | player       | writingPrompts phase, once: a prompt for the match (max 100 characters, word filter; Versus: `A vs B`) |
 | `SubmitStoryText(text)`         | player       | Story Mode, on your writing turn: what happens next (max 120 characters) |
 | `CastVote(submissionId)`        | player       | voting; not your own submission, once per round; not in Secret Prompt. Versus: one vote per duel, never in your own duel |
 | `GuessPrompt(submissionId, option)` | player   | Secret Prompt voting phase: index into `promptOptions`; not your own, once per creation |
-| `Advance()`                     | host         | skip the rest of the current timer (also starts the match early while prompts are written); in Solo: show the finished pictures without waiting, or start the next picture |
-| `FinishSolo()`                  | host         | Solo, while pictures are shown: end the match and show every picture |
+| `Advance()`                     | host         | skip the rest of the current timer (also starts the match early while prompts are written); does nothing in Solo |
+| `NewSoloPicture()` → `pictureId` | player      | Solo: start a new picture of your own (at most 12 each) and work on it |
+| `OpenSoloPicture(pictureId)`    | player       | Solo: work on one of your pictures again, or on one you were let in to help with |
+| `EditSoloPicture(pictureId, edit)` | owner or helper | Solo: a change to a picture, merged with what the others changed (see below) |
+| `AskToHelp(pictureId)`          | player       | Solo: ask the owner of a picture someone is working on whether you may help |
+| `AnswerHelp(pictureId, requesterId, allow)` | owner | Solo: say yes or no to a request |
+| `StopHelping(pictureId, helperId)` | owner, or the helper themself | Solo: end someone's helping; they go back to their own latest picture |
+| `FinishSolo()`                  | host         | Solo: end the match and show every picture with something on it |
 | `ReturnToLobby()`               | host         | match over (rematch)    |
 
 Server → client event: **`roomState`** – a full snapshot for *that* player. It includes `serverNow` and
 `phaseEndsAt` so the client can show an accurate countdown, and `playStartsAt` while a new match is in its
-three-second "3, 2, 1" start countdown (`null` otherwise; the first `phaseEndsAt` already counts from it). It it only contains what the player may see: during
+three-second "3, 2, 1" start countdown (`null` otherwise; the first `phaseEndsAt` already counts from it). It only contains what the player may see: during
 voting, submissions are anonymous (`authorId` is `null`, `isYours` marks your own); in Telephone, the prompt is only
 sent to the first contributor and during the reveal. Mode-specific parts of the snapshot: `competitive.base` (the
 locked scene or character), `competitive.reference` and `referenceVisibleUntil` (Knock-Off; the reference is left out
@@ -73,6 +79,20 @@ turn it is, and the `opening` during the reveal; written pages are chain links w
 of the running match. In the `writingPrompts` phase (before the first round, when the host turned on
 `playersWritePrompts`), `promptWriting` holds `yourPrompt`, `written`, `writers` and `sides` (Versus), and a
 player's `hasSubmitted` means they have written theirs.
+
+In Solo, `solo` holds `yourPictureId` (the picture you are working on), `maxPicturesEach`, the `helpRequests` waiting
+for *your* answer, and the `pictures`. Each picture has `ownerId`, `idea`, `version` (goes up with every change),
+`helperIds` (who may change it now), `madeWithIds` (everyone besides the owner who changed it, also after they
+stopped helping), `workingIds` (who has it open), `canEdit` and `yourRequest` (`"pending"`, `"declined"` or `null`).
+Its `composition` is only sent when you may change it, when someone is working on it (so the others can watch), or
+when the match is over; at the end, empty pictures are left out.
+
+`EditSoloPicture` takes a change, not a whole picture, so two people can work at the same time without
+overwriting each other: `{ upserts, removes, strokes, order }`. `upserts` are whole items to add or replace (a pen
+layer that already exists keeps the lines that are only on the server), `removes` are item ids, `strokes` are
+`{ itemId, add, remove }` to add or take away single pen lines by their `id`, and `order` lists item ids in their new
+order (only those items move, inside the places they had). Applying the same change twice changes nothing, and the
+merged picture is checked against the room's rules like any other.
 
 **Settings** (`RoomSettingsDto`): `mode` (`competitive`, `completeThePicture`, `stickerFashion`, `knockOff`,
 `posterBattle`, `secretPrompt`, `versus`, `exquisiteStickers`, `telephone`, `story`, `missingPiece`), `rounds` 1–10, `creationSeconds`

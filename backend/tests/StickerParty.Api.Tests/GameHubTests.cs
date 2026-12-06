@@ -187,7 +187,7 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
     }
 
     [Fact]
-    public async Task Solo_has_no_timer_and_shows_every_picture_when_the_host_finishes()
+    public async Task Solo_lets_friends_watch_ask_to_help_and_draw_on_one_picture()
     {
         await using var game = await TwoPlayerGameAsync();
         var (host, sam) = (game.Host, game.Sam);
@@ -195,32 +195,50 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
         await sam.WaitForAsync(s => s.Settings.Mode == GameMode.Solo);
         await host.Connection.InvokeAsync("StartMatch");
 
-        var creating = await host.WaitForAsync(s => s.Phase == RoomPhase.Creating);
-        Assert.Null(creating.PhaseEndsAt);
-        Assert.False(string.IsNullOrEmpty(creating.Competitive!.Prompt));
+        var start = await host.WaitForAsync(s => s.Phase == RoomPhase.Creating && s.Solo is not null);
+        Assert.Null(start.PhaseEndsAt);
+        var hostPicture = start.Solo!.YourPictureId!.Value;
 
-        // Sam is still busy; the host shows the pictures anyway.
-        await host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
-        await host.WaitForAsync(s => s.Competitive!.YouSubmitted);
-        await host.Connection.InvokeAsync("Advance");
-        var shown = await sam.WaitForAsync(s => s.Phase == RoomPhase.RoundResults);
-        Assert.Null(shown.PhaseEndsAt);
-        Assert.Null(shown.Standings);
-        Assert.Equal("Alex", Assert.Single(shown.Competitive!.Submissions).AuthorNickname);
+        // The host draws; Sam watches it live but cannot change it yet.
+        var ink = new CompositionItem
+        {
+            Id = "ink",
+            Kind = CompositionItemKind.Drawing,
+            Strokes = [new Stroke { Id = "s1", Color = "#FF0000", Width = 10, Points = [10, 10, 90, 90] }],
+        };
+        await host.Connection.InvokeAsync("EditSoloPicture", hostPicture, new CompositionEdit([ink], null, null, null));
+        var watching = await sam.WaitForAsync(s => s.Solo!.Pictures.Any(p => p.Id == hostPicture && p.Version == 1));
+        var seen = watching.Solo!.Pictures.Single(p => p.Id == hostPicture);
+        Assert.False(seen.CanEdit);
+        Assert.Equal("s1", seen.Composition!.Items.Single().Strokes!.Single().Id);
+        await Assert.ThrowsAsync<HubException>(() =>
+            sam.Connection.InvokeAsync("EditSoloPicture", hostPicture, new CompositionEdit([ink], null, null, null)));
 
-        await host.Connection.InvokeAsync("Advance");
-        await sam.WaitForAsync(s => s.Phase == RoomPhase.Creating && s.Competitive!.RoundNumber == 2);
-        await sam.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
-        await host.Connection.InvokeAsync("SubmitComposition", Drawing("star"));
-        await host.WaitForAsync(s => s.Phase == RoomPhase.RoundResults && s.Competitive!.RoundNumber == 2);
+        // Sam asks, the host says yes, and both draw on the same layer.
+        await sam.Connection.InvokeAsync("AskToHelp", hostPicture);
+        var asked = await host.WaitForAsync(s => s.Solo!.HelpRequests.Count == 1);
+        Assert.Equal("Sam", asked.Solo!.HelpRequests.Single().RequesterNickname);
+        await host.Connection.InvokeAsync("AnswerHelp", hostPicture, watching.YouId, true);
+        await sam.WaitForAsync(s => s.Solo!.Pictures.Single(p => p.Id == hostPicture).CanEdit);
+        await sam.Connection.InvokeAsync("OpenSoloPicture", hostPicture);
 
-        // Only the host decides when it is over.
+        var line = new Stroke { Id = "s2", Color = "#0000FF", Width = 10, Points = [500, 10, 600, 90] };
+        await sam.Connection.InvokeAsync("EditSoloPicture", hostPicture, new CompositionEdit(null, null, [new StrokeChange("ink", [line], null)], null));
+        var both = await host.WaitForAsync(s => s.Solo!.Pictures.Single(p => p.Id == hostPicture).Version == 2);
+        var picture = both.Solo!.Pictures.Single(p => p.Id == hostPicture);
+        Assert.Equal(["s1", "s2"], picture.Composition!.Items.Single().Strokes!.Select(s => s.Id));
+        Assert.Contains(watching.YouId, picture.WorkingIds);
+
+        // The host starts another picture, then ends the game: only pictures with something on them stay.
+        var second = await host.Connection.InvokeAsync<Guid>("NewSoloPicture");
+        await host.WaitForAsync(s => s.Solo!.YourPictureId == second);
         await Assert.ThrowsAsync<HubException>(() => sam.Connection.InvokeAsync("FinishSolo"));
         await host.Connection.InvokeAsync("FinishSolo");
 
         var over = await sam.WaitForAsync(s => s.Phase == RoomPhase.MatchOver);
-        Assert.Equal(3, over.Competitive!.Highlights.Count);
-        Assert.Equal([1, 2, 2], over.Competitive.Highlights.Select(h => h.RoundNumber));
+        var kept = Assert.Single(over.Solo!.Pictures);
+        Assert.Equal(hostPicture, kept.Id);
+        Assert.Equal([watching.YouId], kept.MadeWithIds);
     }
 
     [Fact]

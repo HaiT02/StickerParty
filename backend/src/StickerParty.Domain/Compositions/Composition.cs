@@ -29,6 +29,12 @@ public sealed record Stroke
 
     /// <summary>x0, y0, x1, y1, … in canvas units.</summary>
     public IReadOnlyList<int> Points { get; init; } = [];
+
+    /// <summary>
+    /// Set by the browser, so strokes drawn by two people on the same picture at once can be merged
+    /// (see <see cref="CompositionEdit"/>). Older drawings have none.
+    /// </summary>
+    public string? Id { get; init; }
 }
 
 /// <summary>
@@ -208,6 +214,7 @@ public sealed partial record Composition(IReadOnlyList<CompositionItem> Items)
                 Color = stroke.Erase ? null : CleanColor(stroke.Color),
                 Width = Math.Clamp(stroke.Width, MinStrokeWidth, MaxStrokeWidth),
                 Points = cleanPoints,
+                Id = string.IsNullOrWhiteSpace(stroke.Id) || stroke.Id.Length > MaxIdLength ? null : stroke.Id,
             });
         }
 

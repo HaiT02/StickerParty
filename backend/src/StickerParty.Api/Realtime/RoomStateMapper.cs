@@ -63,7 +63,47 @@ public static class RoomStateMapper
             match?.Mode,
             writing ? MapPromptWriting(room, match!, viewerId) : null,
             // Only while the "3, 2, 1" is still running, so a player who joins later never sees it.
-            match is not null && match.PlayStartsAt > now ? match.PlayStartsAt : null);
+            match is not null && match.PlayStartsAt > now ? match.PlayStartsAt : null,
+            match?.Studio is { } studio ? MapStudio(room, studio, viewerId) : null);
+    }
+
+    private static SoloStudioDto MapStudio(GameRoom room, SoloStudio studio, Guid viewerId)
+    {
+        var over = room.Phase == RoomPhase.MatchOver;
+        var present = room.Players.Where(p => p.IsPresent).Select(p => p.Id).ToHashSet();
+
+        var pictures = studio.Pictures
+            .Where(p => !over || !p.Composition.IsEmpty)
+            .Select(p =>
+            {
+                var working = studio.WorkingOn(p.Id).Where(present.Contains).ToList();
+                var canEdit = p.CanEdit(viewerId);
+                return new SoloPictureDto(
+                    p.Id,
+                    p.OwnerId,
+                    NicknameOf(room, p.OwnerId),
+                    p.Idea,
+                    canEdit || working.Count > 0 || over ? p.Composition : null,
+                    p.Version,
+                    p.Helpers.ToList(),
+                    p.MadeWith.ToList(),
+                    working,
+                    canEdit && !over,
+                    studio.HasAsked(p.Id, viewerId) ? "pending" : studio.WasDeclined(p.Id, viewerId) ? "declined" : null,
+                    p.StickerPack);
+            })
+            .ToList();
+
+        var requests = studio.Requests
+            .Where(r => studio.Find(r.PictureId)?.OwnerId == viewerId && room.FindPlayer(r.RequesterId) is { HasLeft: false })
+            .Select(r => new HelpRequestDto(r.PictureId, r.RequesterId, NicknameOf(room, r.RequesterId)))
+            .ToList();
+
+        return new SoloStudioDto(
+            over ? null : studio.ActivePictureOf(viewerId)?.Id,
+            pictures,
+            over ? [] : requests,
+            GameTiming.MaxSoloPicturesPerPlayer);
     }
 
     private static PromptWritingDto MapPromptWriting(GameRoom room, Match match, Guid viewerId)
@@ -96,16 +136,8 @@ public static class RoomStateMapper
             _ => [],
         };
 
-        IReadOnlyList<HighlightDto> highlights = room.Phase != RoomPhase.MatchOver
-            ? []
-            : match.Mode == GameMode.Solo
-            // Solo has no best picture: every picture made is shown, in the order they were made.
+        IReadOnlyList<HighlightDto> highlights = room.Phase == RoomPhase.MatchOver
             ? match.Rounds
-                .SelectMany(r => r.Submissions
-                    .OrderBy(s => s.SubmittedAt)
-                    .Select(s => new HighlightDto(r.Number, r.PromptFor(s.AuthorId), ToDto(room, r, s, viewerId, revealAuthors: true))))
-                .ToList()
-            : match.Rounds
                 .Where(r => r.Submissions.Count > 0)
                 .Select(r =>
                 {
@@ -115,14 +147,15 @@ public static class RoomStateMapper
                         .First();
                     return new HighlightDto(r.Number, r.PromptFor(best.AuthorId), ToDto(room, r, best, viewerId, revealAuthors: true));
                 })
-                .ToList();
+                .ToList()
+            : [];
 
         // Knock-Off: the picture to copy is hidden for part of the creating phase, and shown again after.
         var showReference = room.Phase != RoomPhase.Creating || !round.IsReferenceHidden;
 
         return new CompetitiveStateDto(
             round.Number,
-            match.Mode == GameMode.Solo ? GameTiming.MaxSoloPictures : match.Settings.Rounds,
+            match.Settings.Rounds,
             round.PromptFor(viewerId),
             yours is not null,
             yours is null ? null : round.Display(yours.Composition),

@@ -2937,3 +2937,171 @@ body.is-dragging-sticker * {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- Solo studio */
+
+.solo__requests {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.help-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  background: var(--mint);
+}
+
+.help-request p {
+  margin: 0;
+}
+
+.help-request__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.solo__banner {
+  align-items: flex-start;
+}
+
+.solo__here {
+  margin: 0.3rem 0 0;
+}
+
+.solo__helpers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.solo__empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.solo__section {
+  margin-top: 1.5rem;
+}
+
+.solo__title {
+  font-family: var(--font-hand);
+  font-size: 1.4rem;
+  margin: 0 0 0.6rem;
+}
+
+.solo-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.solo-thumb {
+  display: grid;
+  gap: 0.3rem;
+  width: 9.5rem;
+  padding: 0.4rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--sketch-radius-small);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.solo-thumb:hover:not(:disabled) {
+  transform: translateY(-2px) rotate(-1deg);
+}
+
+.solo-thumb--active {
+  background: var(--yellow);
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.solo-thumb .stage {
+  pointer-events: none;
+}
+
+.solo-thumb__caption {
+  font-size: 0.8rem;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.solo-thumb--new {
+  align-content: center;
+  justify-items: center;
+  min-height: 8.5rem;
+  border-style: dashed;
+  text-align: center;
+}
+
+.solo-thumb--new:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.solo-thumb__plus {
+  font-family: var(--font-hand);
+  font-size: 2.6rem;
+  line-height: 1;
+}
+
+.solo-others {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.solo-other {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+
+.solo-other p {
+  margin: 0;
+}
+
+.solo-other__picture {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.solo-other__picture .stage {
+  pointer-events: none;
+}
+
+.solo-other__help {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+}
+
+.solo-closer {
+  margin: 0.8rem 0;
+  max-width: min(80vw, 760px);
+}
+
+.solo__footer {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: flex-end;
+}

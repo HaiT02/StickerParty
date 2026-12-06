@@ -27,6 +27,8 @@ export interface Stroke {
   /** An eraser stroke removes the ink drawn before it in the same layer. */
   erase?: boolean;
   points: number[];
+  /** Lets strokes drawn by two people on one Solo picture be merged. Older drawings have none. */
+  id?: string | null;
 }
 
 export interface CompositionItem {
@@ -234,6 +236,8 @@ export interface Standing {
 export interface RoomState {
   /** While the "3, 2, 1" at the start of a match runs: when play begins (server time). */
   playStartsAt?: string | null;
+  /** Solo: everyone's pictures. */
+  solo?: SoloStudioState | null;
   code: string;
   youId: string;
   hostId: string;
@@ -397,4 +401,55 @@ export interface AvatarOption {
   id: string;
   name: string;
   assetPath: string;
+}
+
+/** Solo: a picture in someone's gallery. */
+export interface SoloPicture {
+  id: string;
+  ownerId: string;
+  ownerNickname: string;
+  /** A prompt offered as an idea; nobody has to follow it. */
+  idea: string;
+  /** Null when the viewer can neither work on it nor watch it right now. */
+  composition: Composition | null;
+  /** Goes up with every change. */
+  version: number;
+  helperIds: string[];
+  /** Everyone besides the owner who changed the picture, even if they stopped helping. */
+  madeWithIds: string[];
+  /** Who has the picture open right now. */
+  workingIds: string[];
+  canEdit: boolean;
+  /** The viewer's request to help with it. */
+  yourRequest: 'pending' | 'declined' | null;
+  stickerPack?: string[] | null;
+}
+
+export interface HelpRequest {
+  pictureId: string;
+  requesterId: string;
+  requesterNickname: string;
+}
+
+export interface SoloStudioState {
+  yourPictureId: string | null;
+  pictures: SoloPicture[];
+  /** People asking the viewer whether they may help with one of the viewer's pictures. */
+  helpRequests: HelpRequest[];
+  maxPicturesEach: number;
+}
+
+/** Pen strokes added to and taken from one drawing layer. */
+export interface StrokeChange {
+  itemId: string;
+  add?: Stroke[] | null;
+  remove?: string[] | null;
+}
+
+/** A change to a picture that several people may edit at once (see lib/sharedEdit.ts). */
+export interface CompositionEdit {
+  upserts?: CompositionItem[] | null;
+  removes?: string[] | null;
+  strokes?: StrokeChange[] | null;
+  order?: string[] | null;
 }

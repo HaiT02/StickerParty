@@ -1,7 +1,7 @@
 import type { GameMode, RoomSettings } from './types';
 
 /** How a mode runs; modes with the same flow share their screens. */
-export type MatchFlow = 'rounds' | 'chain' | 'sections';
+export type MatchFlow = 'rounds' | 'chain' | 'sections' | 'studio';
 
 /**
  * What the host's own prompts are used for in a mode: as prompts, as Versus sides
@@ -18,8 +18,6 @@ export interface ModeInfo {
   prompts: PromptUse;
   /** Fewest players the mode needs (2 unless it says otherwise). */
   minPlayers?: number;
-  /** No timers and no votes: a picture is done when its maker says so. */
-  untimed?: boolean;
   /** How a round or turn plays out, step by step (shown when you hover the card). */
   steps: string[];
   /** What players follow: a prompt deck, or the picture they start from. */
@@ -174,30 +172,32 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
   },
   solo: {
     name: 'Solo',
-    description: 'No timer, no votes: make whatever you want. Friends can join in too.',
+    description: 'No timer, no votes: make whatever you want. Friends can watch and help.',
     icon: 'sun',
-    flow: 'rounds',
+    flow: 'studio',
     prompts: 'ideas',
     minPlayers: 1,
-    untimed: true,
     steps: [
-      'Make anything you like. An idea is there if you want one.',
-      'Take as long as you need, then press Done.',
-      'See your picture, then make another or finish to see them all.',
+      'Make anything you like, with no timer. An idea is there if you want one.',
+      'Start new pictures or go back to old ones in your gallery.',
+      'Watch what the others make, and ask if you may help. The host ends the game.',
     ],
     follows: 'An idea, if you want one',
   },
 };
+
+/** Solo: the most pictures one player can start (GameTiming.MaxSoloPicturesPerPlayer). */
+export const SOLO_PICTURES_EACH = 12;
 
 export const minPlayersFor = (mode: GameMode) => MODE_INFO[mode].minPlayers ?? 2;
 
 export const flowOf = (mode: GameMode): MatchFlow => MODE_INFO[mode].flow;
 
 /** Scored modes have points, votes (or guesses) and a winner. */
-export const isScored = (mode: GameMode) => flowOf(mode) === 'rounds' && !MODE_INFO[mode].untimed;
+export const isScored = (mode: GameMode) => flowOf(mode) === 'rounds';
 
 /** Modes without timers or votes (Solo). */
-export const isUntimed = (mode: GameMode) => MODE_INFO[mode].untimed === true;
+export const isUntimed = (mode: GameMode) => flowOf(mode) === 'studio';
 
 /** Whether players can be asked to write the prompts before the match. */
 export const canPlayersWritePrompts = (mode: GameMode) =>
@@ -400,22 +400,24 @@ export function presetFacts(preset: Preset): ModeFact[] {
   const info = MODE_INFO[mode];
   const flow = info.flow;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const length = info.untimed
-    ? 'No time limit · up to 20 pictures'
-    : flow === 'rounds'
-      ? `${plural(rounds, 'round')} · ${creationSeconds} s to create`
-      : flow === 'chain'
-        ? `${plural(rounds, 'lap')} around the table · ${creationSeconds} s a turn`
-        : `3 parts · ${creationSeconds} s each`;
-  const judged = info.untimed
-    ? 'No points: just make things'
-    : mode === 'secretPrompt'
-      ? 'Guess the prompts for points'
-      : mode === 'versus'
-        ? 'Judges vote on each duel'
-        : flow === 'rounds'
-          ? 'Vote for the best, most points wins'
-          : 'No points: a big reveal at the end';
+  const length =
+    flow === 'studio'
+      ? `No time limit · up to ${SOLO_PICTURES_EACH} pictures each`
+      : flow === 'rounds'
+        ? `${plural(rounds, 'round')} · ${creationSeconds} s to create`
+        : flow === 'chain'
+          ? `${plural(rounds, 'lap')} around the table · ${creationSeconds} s a turn`
+          : `3 parts · ${creationSeconds} s each`;
+  const judged =
+    flow === 'studio'
+      ? 'No points: just make things, alone or together'
+      : mode === 'secretPrompt'
+        ? 'Guess the prompts for points'
+        : mode === 'versus'
+          ? 'Judges vote on each duel'
+          : flow === 'rounds'
+            ? 'Vote for the best, most points wins'
+            : 'No points: a big reveal at the end';
 
   return [
     { icon: '👥', label: 'Players', text: `${minPlayersFor(mode)} or more` },

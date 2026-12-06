@@ -13,7 +13,7 @@ import {
   saveProfile,
   saveRoomCode,
 } from '../lib/identity';
-import type { Composition, Guest, RoomSettings, RoomState } from '../lib/types';
+import type { Composition, CompositionEdit, Guest, RoomSettings, RoomState } from '../lib/types';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
@@ -29,8 +29,17 @@ export interface GameActions {
   /** Secret Prompt: guess which of the prompt options a creation shows. */
   guess: (submissionId: string, option: number) => Promise<void>;
   advance: () => Promise<void>;
-  /** Solo: the host stops after a picture and everything made is shown. */
+  /** Solo: the host ends the game and every picture is shown. */
   finishSolo: () => Promise<void>;
+  /** Solo: start a new picture, or go back to one of yours (or one you help with). */
+  newSoloPicture: () => Promise<void>;
+  openSoloPicture: (pictureId: string) => Promise<void>;
+  /** Solo: send a change to a picture; false when the server refused it. */
+  editSoloPicture: (pictureId: string, edit: CompositionEdit) => Promise<boolean>;
+  askToHelp: (pictureId: string) => Promise<void>;
+  answerHelp: (pictureId: string, requesterId: string, allow: boolean) => Promise<void>;
+  /** The owner sends a helper away, or a helper stops helping. */
+  stopHelping: (pictureId: string, helperId: string) => Promise<void>;
   returnToLobby: () => Promise<void>;
   leaveRoom: () => Promise<void>;
 }
@@ -223,6 +232,13 @@ export function useGameSession(): GameSession {
     guess: async (submissionId, option) => void (await invoke('GuessPrompt', submissionId, option)),
     advance: async () => void (await invoke('Advance')),
     finishSolo: async () => void (await invoke('FinishSolo')),
+    newSoloPicture: async () => void (await invoke('NewSoloPicture')),
+    openSoloPicture: async (pictureId) => void (await invoke('OpenSoloPicture', pictureId)),
+    editSoloPicture: (pictureId, edit) => invoke('EditSoloPicture', pictureId, edit),
+    askToHelp: async (pictureId) => void (await invoke('AskToHelp', pictureId)),
+    answerHelp: async (pictureId, requesterId, allow) =>
+      void (await invoke('AnswerHelp', pictureId, requesterId, allow)),
+    stopHelping: async (pictureId, helperId) => void (await invoke('StopHelping', pictureId, helperId)),
     returnToLobby: async () => void (await invoke('ReturnToLobby')),
   };
 }

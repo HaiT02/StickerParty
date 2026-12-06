@@ -48,12 +48,22 @@ opponent handed in nothing. Story Mode is a chain whose odd turns are writing tu
 blank page; a writing turn sees only the latest picture. A saved story keeps each written page as a picture with one
 text item.
 
-**Solo.** Solo is a round-based mode with no timers and no votes, and it can start with one player
-(`GameModes.MinPlayers`). Creating has no `PhaseEndsAt`: it ends when every present player has pressed Done, or when
-the host shows the finished pictures early (`Advance`). The results phase also has no deadline; the host starts the
-next picture (`Advance`, up to `GameTiming.MaxSoloPictures`) or ends the match (`FinishSolo`). The round's prompt is
-only offered as an idea, players never write prompts first, and at the end the snapshot's `highlights` hold every
-picture instead of the best of each round. Solo matches count no wins or points in account stats.
+**Solo.** Solo is a studio, not a round-based mode (`MatchFlow.Studio`): no timers, no votes, and it can start with
+one player (`GameModes.MinPlayers`). The match keeps a `SoloStudio` with every `SoloPicture` (owner, an idea from the
+prompt deck, the picture, a `Version`, the helpers the owner let in and everyone who changed it) and which picture
+each player has open. Players start new pictures (up to `GameTiming.MaxSoloPicturesPerPlayer`) or go back to old
+ones; the snapshot shows the others' open pictures live, so friends can watch and ask to help. The owner answers;
+a "no thanks" is remembered until they ask again. The phase stays `Creating` with no `PhaseEndsAt` until the host
+calls `FinishSolo`; the pictures with something on them are archived as the match's submissions. Solo matches count
+no wins or points in account stats.
+
+Several people can change one picture at the same time, so `EditSoloPicture` sends a `CompositionEdit` (what
+changed) instead of the whole picture. The server applies it to its current picture: whole items are last write wins,
+but pen lines have their own ids and are merged one by one, so two people drawing on the same layer keep both lines;
+a reorder only moves the items it names. The browser (`useSharedEditor`) keeps one change in flight at a time, sent at
+most every 150 ms. When a newer picture arrives it works out what the others changed since its last send and lays its
+own unsent changes on top, so nobody's work flickers away; undo only takes back your own steps. If the server refuses
+a change (a room rule), the editor goes back to the server's picture.
 
 **Prompts.** Prompts come from an `IPromptSource` with a deck per kind (general, posters, fashion themes,
 creatures, versus pairs, story openings), each shuffled and dealt without repeats. When the host has written own

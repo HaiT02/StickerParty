@@ -36,8 +36,8 @@ public enum GameMode
     Story,
 
     /// <summary>
-    /// No timer and no votes: make whatever you want, alone or side by side with friends. Each picture
-    /// is shown when everyone is done, and the host decides when to make another or stop.
+    /// No timer and no votes: make whatever you want, alone or with friends. Everyone has a gallery of
+    /// pictures, can watch the others work and ask to help, and the host ends the match.
     /// </summary>
     Solo,
 }
@@ -53,6 +53,9 @@ public enum MatchFlow
 
     /// <summary>Everyone creates one part of a creature at a time, then the creatures are revealed.</summary>
     Sections,
+
+    /// <summary>Solo: no rounds or turns. Pictures are saved as they are made, until the host ends it.</summary>
+    Studio,
 }
 
 public static class GameModes
@@ -61,14 +64,12 @@ public static class GameModes
     {
         GameMode.Telephone or GameMode.MissingPiece or GameMode.Story => MatchFlow.Chain,
         GameMode.ExquisiteStickers => MatchFlow.Sections,
+        GameMode.Solo => MatchFlow.Studio,
         _ => MatchFlow.Rounds,
     };
 
     /// <summary>Modes with points and a winner. The others are about the reveal.</summary>
-    public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds && mode != GameMode.Solo;
-
-    /// <summary>Modes without timers: a picture is finished when its maker says so.</summary>
-    public static bool IsUntimed(GameMode mode) => mode == GameMode.Solo;
+    public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds;
 
     /// <summary>
     /// Modes that start from a prompt. Complete the Picture and Knock-Off start from a picture instead,

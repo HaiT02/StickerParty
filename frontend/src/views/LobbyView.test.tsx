@@ -65,6 +65,12 @@ function renderLobby(
     guess: vi.fn().mockResolvedValue(undefined),
     advance: vi.fn().mockResolvedValue(undefined),
     finishSolo: vi.fn().mockResolvedValue(undefined),
+    newSoloPicture: vi.fn().mockResolvedValue(undefined),
+    openSoloPicture: vi.fn().mockResolvedValue(undefined),
+    editSoloPicture: vi.fn().mockResolvedValue(true),
+    askToHelp: vi.fn().mockResolvedValue(undefined),
+    answerHelp: vi.fn().mockResolvedValue(undefined),
+    stopHelping: vi.fn().mockResolvedValue(undefined),
     returnToLobby: vi.fn().mockResolvedValue(undefined),
     leaveRoom: vi.fn().mockResolvedValue(undefined),
   };

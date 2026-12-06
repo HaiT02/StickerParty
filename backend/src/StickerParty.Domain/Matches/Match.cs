@@ -239,6 +239,9 @@ public sealed class Match
 
     public ExquisiteGame? Exquisite { get; internal set; }
 
+    /// <summary>Solo: everyone's pictures, made with no timer.</summary>
+    public SoloStudio? Studio { get; internal set; }
+
     internal void AddRound(CompetitiveRound round) => _rounds.Add(round);
 
     private readonly Dictionary<Guid, string> _writtenPrompts = [];

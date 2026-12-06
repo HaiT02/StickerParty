@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 using StickerParty.Api.Auth;
 using StickerParty.Api.Contracts;
 using StickerParty.Api.Gifs;
+using StickerParty.Domain;
 using StickerParty.Domain.Abstractions;
 using StickerParty.Domain.Compositions;
 using StickerParty.Domain.Rooms;
@@ -79,6 +80,56 @@ public sealed class GameHub(RoomService rooms, ICustomStickerStore customSticker
     {
         var userId = UserId;
         return rooms.ActAsync(userId, (room, now) => room.Advance(userId, now));
+    }
+
+    public async Task<Guid> NewSoloPicture()
+    {
+        var userId = UserId;
+        var id = Guid.Empty;
+        await rooms.ActAsync(userId, (room, now) => id = room.NewSoloPicture(userId, now).Id);
+        return id;
+    }
+
+    public Task OpenSoloPicture(Guid pictureId)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.OpenSoloPicture(userId, pictureId, now));
+    }
+
+    /// <summary>
+    /// A change to a Solo picture. Stickers in it are checked like in any picture; the rest is checked
+    /// once the change is merged into the picture.
+    /// </summary>
+    public async Task EditSoloPicture(Guid pictureId, CompositionEdit edit)
+    {
+        var userId = UserId;
+        if (edit is null)
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "The change is missing.");
+        }
+
+        var upserts = edit.Upserts is { Count: > 0 }
+            ? (await CompositionInput.SanitizeAsync(new Composition(edit.Upserts), customStickers, gifs, Context.ConnectionAborted)).Items
+            : null;
+        await rooms.ActAsync(userId, (room, now) => room.EditSoloPicture(userId, pictureId, edit with { Upserts = upserts }, now));
+    }
+
+    public Task AskToHelp(Guid pictureId)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.AskToHelp(userId, pictureId, now));
+    }
+
+    public Task AnswerHelp(Guid pictureId, Guid requesterId, bool allow)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.AnswerHelp(userId, pictureId, requesterId, allow, now));
+    }
+
+    public Task StopHelping(Guid pictureId, Guid helperId)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.StopHelping(userId, pictureId, helperId, now));
     }
 
     public Task FinishSolo()

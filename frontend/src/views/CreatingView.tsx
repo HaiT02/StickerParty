@@ -118,14 +118,11 @@ const KICKERS: Partial<Record<GameMode, string>> = {
   knockOff: 'Knock-Off',
   posterBattle: 'Make the poster',
   secretPrompt: 'Your secret prompt (don’t tell!)',
-  solo: 'Make anything you like · an idea, if you want one',
 };
 
 export function CreatingView({ room, game, actions }: CreatingViewProps) {
   const mode = room.matchMode ?? room.settings.mode;
   const versus = game.versus;
-  const solo = mode === 'solo';
-  const isHost = room.hostId === room.youId;
 
   if (versus && !versus.yourSide) return <JudgeWaitingView room={room} game={game} />;
 
@@ -151,20 +148,9 @@ export function CreatingView({ room, game, actions }: CreatingViewProps) {
           </div>
           <div className="card">
             <h3>
-              <span aria-hidden="true">✅</span> {solo ? 'Done!' : 'Submitted!'} Waiting for the others…
+              <span aria-hidden="true">✅</span> Submitted! Waiting for the others…
             </h3>
             <PlayerList players={room.players} youId={room.youId} phase={room.phase} />
-            {solo && isHost && (
-              <>
-                <p className="muted small">
-                  There is no timer, so the others can take as long as they like. You can also show the
-                  pictures that are done now.
-                </p>
-                <button type="button" className="btn btn--primary" onClick={() => void actions.advance()}>
-                  Show the pictures now
-                </button>
-              </>
-            )}
           </div>
         </div>
       ) : (
@@ -174,7 +160,7 @@ export function CreatingView({ room, game, actions }: CreatingViewProps) {
             room={room}
             draftKey={`${DRAFT_PREFIX}${room.code}.${game.roundNumber}.${game.prompt}`}
             promptLabel={game.prompt}
-            submitLabel={solo ? 'Done – show it!' : "I'm ready – submit!"}
+            submitLabel="I'm ready – submit!"
             onSubmit={actions.submit}
             base={game.base}
             stickerPack={game.stickerPack}

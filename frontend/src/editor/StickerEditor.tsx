@@ -208,7 +208,12 @@ export function StickerEditor({
     if (!stroke || event.pointerId !== stroke.pointerId) return false;
     strokeRef.current = null;
     setLive(null);
-    dispatch({ type: 'draw', stroke: strokeFrom(simplify(stroke.points)), layerId: newId() });
+    // Every stroke gets an id, so lines drawn by two people on one Solo picture can be merged.
+    dispatch({
+      type: 'draw',
+      stroke: { ...strokeFrom(simplify(stroke.points)), id: newId() },
+      layerId: newId(),
+    });
     playSound(pen.erase ? 'erase' : 'scribble');
     return true;
   };
