@@ -1,8 +1,17 @@
-import { useId, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react';
-import { itemStyle } from '../lib/composition';
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
+import { itemStyle, newItems } from '../lib/composition';
 import { ItemContent } from '../components/CompositionView';
 import { useStickers } from '../hooks/useStickers';
-import { TEXT_MAX_LENGTH, type CompositionItem, type Sticker } from '../lib/types';
+import { TEXT_MAX_LENGTH, type Composition, type CompositionItem, type Sticker } from '../lib/types';
 import {
   createStickerItem,
   createTextItem,
@@ -54,6 +63,18 @@ interface StickerEditorProps {
   label: string;
   /** The host can turn off players' own pictures for the room. */
   allowCustomStickers?: boolean;
+  /** The host can turn off text for the room. */
+  allowText?: boolean;
+  /** Most stickers the player may add, or 0 for no limit. */
+  maxStickers?: number;
+  /** The only built-in stickers allowed, or null for all. */
+  stickerPack?: string[] | null;
+  /** Locked stickers under the player's own (a scene to finish, a character to dress up). */
+  base?: Composition | null;
+  /** The picture the player continues; its items do not count towards the sticker limit. */
+  previousItems?: CompositionItem[];
+  /** Shown just above the canvas, such as the edge of the part above in Exquisite Stickers. */
+  above?: ReactNode;
 }
 
 /**
@@ -66,6 +87,12 @@ export function StickerEditor({
   disabled = false,
   label,
   allowCustomStickers = true,
+  allowText = true,
+  maxStickers = 0,
+  stickerPack = null,
+  base = null,
+  previousItems,
+  above,
 }: StickerEditorProps) {
   const { byId } = useStickers();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -77,9 +104,14 @@ export function StickerEditor({
 
   const selected = state.items.find((item) => item.id === state.selectedId) ?? null;
   const full = state.items.length >= MAX_ITEMS;
+  const addedStickers = useMemo(
+    () => newItems(state.items, previousItems).filter((item) => item.kind === 'sticker').length,
+    [state.items, previousItems],
+  );
+  const stickerLimitReached = maxStickers > 0 && addedStickers >= maxStickers;
 
   const addSticker = (sticker: Sticker) => {
-    if (disabled || full) return;
+    if (disabled || full || stickerLimitReached) return;
     dispatch({ type: 'add', item: createStickerItem(sticker.id, state.items.length) });
     playSound('pop');
   };
@@ -208,9 +240,11 @@ export function StickerEditor({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Ctrl+Z from focused children
     <div className="editor" onKeyDown={onEditorKeyDown}>
       <div className="editor__canvas-column">
+        {above}
         <p id={helpId} className="visually-hidden">
-          Canvas for: {label}. Select an item, then use the arrow keys to move it, plus and minus to resize, Q
-          and E to rotate, Page Up and Page Down to change layer, and Delete to remove it.
+          Canvas for: {label}.{base?.items.length ? ' The starting stickers are locked in place.' : ''} Select
+          an item, then use the arrow keys to move it, plus and minus to resize, Q and E to rotate, Page Up
+          and Page Down to change layer, and Delete to remove it.
         </p>
         <div
           ref={stageRef}
@@ -223,11 +257,24 @@ export function StickerEditor({
           onPointerUp={endGesture}
           onPointerCancel={endGesture}
         >
-          {state.items.length === 0 && (
+          {state.items.length === 0 && !base?.items.length && (
             <p className="stage__hint" aria-hidden="true">
-              Pick stickers from the library or add some text ✏️
+              Pick stickers from the library{allowText ? ' or add some text' : ''} ✏️
             </p>
           )}
+          {base?.items.map((item) => (
+            <div
+              key={`base-${item.id}`}
+              className={`canvas-item canvas-item--${item.kind} canvas-item--locked`}
+              style={itemStyle(item)}
+              aria-hidden="true"
+            >
+              <ItemContent
+                item={item}
+                sticker={item.stickerId ? lookupSticker(byId, item.stickerId) : undefined}
+              />
+            </div>
+          ))}
           {state.items.map((item) => {
             const isSelected = item.id === state.selectedId;
             return (
@@ -348,58 +395,73 @@ export function StickerEditor({
           </button>
         </div>
         <p className="muted small">
-          {state.items.length} / {MAX_ITEMS} items · Tip: select an item and use the arrow keys, + / −, Q / E
-          and Delete.
+          {maxStickers > 0 ? (
+            <strong className={stickerLimitReached ? 'editor__limit--full' : ''}>
+              {addedStickers} / {maxStickers} stickers
+            </strong>
+          ) : (
+            <>
+              {state.items.length} / {MAX_ITEMS} items
+            </>
+          )}{' '}
+          · Tip: select an item and use the arrow keys, + / −, Q / E and Delete.
         </p>
       </div>
 
       <div className="editor__side">
-        <form
-          className="card text-tool"
-          onSubmit={(e) => {
-            e.preventDefault();
-            addText();
-          }}
-        >
-          <h3 className="palette__title">Text</h3>
-          <label htmlFor={textId} className="field-label">
-            Write something
-          </label>
-          <input
-            id={textId}
-            className="input"
-            value={text}
-            maxLength={TEXT_MAX_LENGTH}
-            onChange={(e) => setText(e.target.value)}
-            disabled={disabled}
-            placeholder="When the Wi-Fi dies…"
-          />
-          <fieldset className="swatches" disabled={disabled}>
-            <legend className="field-label">Text colour</legend>
-            {TEXT_COLORS.map((color) => (
-              <label key={color.value} className="swatch" title={color.name}>
-                <input
-                  type="radio"
-                  name={`${textId}-color`}
-                  value={color.value}
-                  checked={textColor === color.value}
-                  onChange={() => setTextColor(color.value)}
-                />
-                <span className="swatch__dot" style={{ background: color.value }} aria-hidden="true" />
-                <span className="visually-hidden">{color.name}</span>
-              </label>
-            ))}
-          </fieldset>
-          <button
-            type="submit"
-            className="btn btn--small btn--yellow"
-            disabled={disabled || full || text.trim() === ''}
+        {allowText && (
+          <form
+            className="card text-tool"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addText();
+            }}
           >
-            Add text
-          </button>
-        </form>
+            <h3 className="palette__title">Text</h3>
+            <label htmlFor={textId} className="field-label">
+              Write something
+            </label>
+            <input
+              id={textId}
+              className="input"
+              value={text}
+              maxLength={TEXT_MAX_LENGTH}
+              onChange={(e) => setText(e.target.value)}
+              disabled={disabled}
+              placeholder="When the Wi-Fi dies…"
+            />
+            <fieldset className="swatches" disabled={disabled}>
+              <legend className="field-label">Text colour</legend>
+              {TEXT_COLORS.map((color) => (
+                <label key={color.value} className="swatch" title={color.name}>
+                  <input
+                    type="radio"
+                    name={`${textId}-color`}
+                    value={color.value}
+                    checked={textColor === color.value}
+                    onChange={() => setTextColor(color.value)}
+                  />
+                  <span className="swatch__dot" style={{ background: color.value }} aria-hidden="true" />
+                  <span className="visually-hidden">{color.name}</span>
+                </label>
+              ))}
+            </fieldset>
+            <button
+              type="submit"
+              className="btn btn--small btn--yellow"
+              disabled={disabled || full || text.trim() === ''}
+            >
+              Add text
+            </button>
+          </form>
+        )}
 
-        <StickerPalette onPick={addSticker} disabled={disabled || full} allowCustom={allowCustomStickers} />
+        <StickerPalette
+          onPick={addSticker}
+          disabled={disabled || full || stickerLimitReached}
+          allowCustom={allowCustomStickers && !stickerPack}
+          only={stickerPack}
+        />
       </div>
     </div>
   );

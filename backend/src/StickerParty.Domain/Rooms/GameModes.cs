@@ -1,0 +1,59 @@
+namespace StickerParty.Domain.Rooms;
+
+public enum GameMode
+{
+    /// <summary>Everyone answers the same prompt, then votes.</summary>
+    Competitive,
+
+    /// <summary>Players take turns adding to one shared picture.</summary>
+    Telephone,
+
+    /// <summary>Everyone finishes the same half-made scene, then votes.</summary>
+    CompleteThePicture,
+
+    /// <summary>Everyone dresses up the same character for a theme, then votes.</summary>
+    StickerFashion,
+
+    /// <summary>Everyone copies a picture they only see for a few seconds, then votes for the best copy.</summary>
+    KnockOff,
+
+    /// <summary>Everyone makes a poster, cover or ad for the same theme, then votes.</summary>
+    PosterBattle,
+
+    /// <summary>Everyone gets a different secret prompt, then guesses the others' prompts.</summary>
+    SecretPrompt,
+
+    /// <summary>Players make the head, body and legs of creatures without seeing the other parts.</summary>
+    ExquisiteStickers,
+
+    /// <summary>Telephone where every turn takes something away and adds two new things.</summary>
+    MissingPiece,
+}
+
+/// <summary>How a mode runs. Modes that share a flow share most of their rules.</summary>
+public enum MatchFlow
+{
+    /// <summary>Everyone creates at the same time, then votes or guesses, round after round.</summary>
+    Rounds,
+
+    /// <summary>One shared picture passes from player to player.</summary>
+    Chain,
+
+    /// <summary>Everyone creates one part of a creature at a time, then the creatures are revealed.</summary>
+    Sections,
+}
+
+public static class GameModes
+{
+    public static MatchFlow FlowOf(GameMode mode) => mode switch
+    {
+        GameMode.Telephone or GameMode.MissingPiece => MatchFlow.Chain,
+        GameMode.ExquisiteStickers => MatchFlow.Sections,
+        _ => MatchFlow.Rounds,
+    };
+
+    /// <summary>Modes with points and a winner. The others are about the reveal.</summary>
+    public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds;
+
+    public static IReadOnlyList<GameMode> Scored { get; } = Enum.GetValues<GameMode>().Where(IsScored).ToArray();
+}

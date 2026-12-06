@@ -1,6 +1,15 @@
 // Mirrors the backend contracts (StickerParty.Api/Contracts). Enums are camelCase strings.
 
-export type GameMode = 'competitive' | 'telephone';
+export type GameMode =
+  | 'competitive'
+  | 'telephone'
+  | 'completeThePicture'
+  | 'stickerFashion'
+  | 'knockOff'
+  | 'posterBattle'
+  | 'secretPrompt'
+  | 'exquisiteStickers'
+  | 'missingPiece';
 
 export type RoomPhase = 'lobby' | 'creating' | 'voting' | 'roundResults' | 'chainReveal' | 'matchOver';
 
@@ -31,8 +40,16 @@ export interface RoomSettings {
   creationSeconds: number;
   votingSeconds: number;
   maxPlayers: number;
-  /** Whether players may use pictures they uploaded themselves. */
+  /** Whether players may use pictures and GIFs they uploaded themselves. */
   allowCustomStickers: boolean;
+  /** Whether players may add text. */
+  allowText: boolean;
+  /** Most stickers a player may add per picture, or 0 for no limit. */
+  maxStickers: number;
+  /** Above 0: everyone gets the same random pack of this many stickers each round. */
+  stickerPackSize: number;
+  /** Each round (or lap) gets less time than the one before. */
+  fasterEachRound: boolean;
 }
 
 export interface Player {
@@ -55,8 +72,13 @@ export interface Submission {
   isYours: boolean;
   authorId: string | null;
   authorNickname: string | null;
+  /** Votes, or in Secret Prompt how many players guessed the prompt right. */
   votes: number | null;
   points: number | null;
+  /** Secret Prompt: the option the viewer guessed for this creation. */
+  yourGuess?: number | null;
+  /** Secret Prompt: the creation's real prompt (with the results, or for your own). */
+  prompt?: string | null;
 }
 
 export interface Highlight {
@@ -74,6 +96,16 @@ export interface CompetitiveState {
   submissions: Submission[];
   yourVote: string | null;
   highlights: Highlight[];
+  /** Locked starting stickers to build on (Complete the Picture, Sticker Fashion). */
+  base?: Composition | null;
+  /** Knock-Off: the picture to copy, while it can be seen. */
+  reference?: Composition | null;
+  /** Knock-Off: when the picture disappears. */
+  referenceVisibleUntil?: string | null;
+  /** The only stickers allowed this round, or null for all. */
+  stickerPack?: string[] | null;
+  /** Secret Prompt: the prompts to guess from. */
+  promptOptions?: string[] | null;
 }
 
 export interface ChainLink {
@@ -94,6 +126,39 @@ export interface TelephoneState {
   startingComposition: Composition | null;
   revealedLinks: ChainLink[];
   totalLinks: number;
+  /** The only stickers allowed this turn, or null for all. */
+  stickerPack?: string[] | null;
+}
+
+export interface CreaturePart {
+  section: string;
+  playerId: string;
+  nickname: string;
+  composition: Composition;
+  skipped: boolean;
+}
+
+export interface Creature {
+  number: number;
+  theme: string;
+  parts: CreaturePart[];
+}
+
+/** Exquisite Stickers: everyone makes the head, body and legs of different creatures. */
+export interface ExquisiteState {
+  step: number;
+  totalSteps: number;
+  sections: string[];
+  /** The part you are making now. */
+  section: string | null;
+  theme: string | null;
+  youSubmitted: boolean;
+  yourPart: Composition | null;
+  /** The part above yours; only its bottom edge is shown. */
+  partAbove: Composition | null;
+  stickerPack: string[] | null;
+  revealedCreatures: Creature[];
+  totalCreatures: number;
 }
 
 export interface Standing {
@@ -115,6 +180,9 @@ export interface RoomState {
   competitive: CompetitiveState | null;
   telephone: TelephoneState | null;
   standings: Standing[] | null;
+  exquisite?: ExquisiteState | null;
+  /** The mode of the current (or just finished) match. */
+  matchMode?: GameMode | null;
 }
 
 /** The signed-in player: a guest, or an account when `username` is set. */
@@ -191,6 +259,10 @@ export const SETTINGS_LIMITS = {
   creationSeconds: [30, 45, 60, 90, 120, 180, 240, 300],
   votingSeconds: [15, 20, 30, 45, 60, 90, 120],
   maxPlayers: { min: 2, max: 12 },
+  /** 0 means no limit. */
+  maxStickers: [0, 3, 5, 8, 12, 20],
+  /** 0 means all stickers. */
+  stickerPackSize: [0, 6, 10, 15],
 } as const;
 
 export const NICKNAME_MAX_LENGTH = 20;

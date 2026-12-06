@@ -1,4 +1,5 @@
 using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Content;
 using StickerParty.Domain.Prompts;
 using StickerParty.Domain.Rooms;
 
@@ -25,7 +26,8 @@ internal sealed class TestRoom
     public static TestRoom Create(string hostName = "Alex", bool connectHost = true)
     {
         var host = Guid.NewGuid();
-        var room = new GameRoom(Guid.NewGuid(), "ABCDE", host, hostName, Epoch, new FixedPrompts());
+        // A fixed seed keeps the random scenes, pictures and sticker packs the same in every run.
+        var room = new GameRoom(Guid.NewGuid(), "ABCDE", host, hostName, Epoch, new FixedPrompts(), content: new RandomGameContent(new Random(42)));
         var test = new TestRoom(room, host);
         if (connectHost)
         {
@@ -84,7 +86,15 @@ internal sealed class TestRoom
     }
 
     public static Composition Drawing(string stickerId = "star") =>
-        new([new CompositionItem { Id = Guid.NewGuid().ToString("N")[..8], Kind = CompositionItemKind.Sticker, StickerId = stickerId }]);
+        new([Sticker(stickerId)]);
+
+    public static Composition Drawing(params CompositionItem[] items) => new(items);
+
+    public static CompositionItem Sticker(string stickerId = "star") =>
+        new() { Id = Guid.NewGuid().ToString("N")[..8], Kind = CompositionItemKind.Sticker, StickerId = stickerId };
+
+    public static CompositionItem Text(string text) =>
+        new() { Id = Guid.NewGuid().ToString("N")[..8], Kind = CompositionItemKind.Text, Text = text };
 
     private sealed class FixedPrompts : IPromptSource
     {

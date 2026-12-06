@@ -11,14 +11,22 @@ interface StickerPaletteProps {
   disabled?: boolean;
   /** Show the player's own stickers (the host can turn them off). */
   allowCustom?: boolean;
+  /** Only these built-in stickers (a round's sticker pack), or null for all. */
+  only?: string[] | null;
 }
 
 const ALL = 'All';
 const MINE = 'My stickers';
 
 /** Searchable sticker library. Clicking (or Enter/Space) adds a sticker to the canvas. */
-export function StickerPalette({ onPick, disabled = false, allowCustom = true }: StickerPaletteProps) {
-  const { stickers, loading, error } = useStickers();
+export function StickerPalette({
+  onPick,
+  disabled = false,
+  allowCustom = true,
+  only = null,
+}: StickerPaletteProps) {
+  const { stickers: all, loading, error } = useStickers();
+  const stickers = useMemo(() => (only ? all.filter((s) => only.includes(s.id)) : all), [all, only]);
   // The player cannot log in or out during a game, so the identity is read once.
   const [guest] = useState(loadGuest);
   const custom = useCustomStickers(guest);
@@ -42,7 +50,7 @@ export function StickerPalette({ onPick, disabled = false, allowCustom = true }:
 
   return (
     <section className="palette card" aria-label="Sticker library">
-      <h3 className="palette__title">Stickers</h3>
+      <h3 className="palette__title">{only ? 'This round’s sticker pack' : 'Stickers'}</h3>
       <label htmlFor={searchId} className="field-label">
         Search stickers
       </label>

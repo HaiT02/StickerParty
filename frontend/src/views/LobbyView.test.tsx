@@ -14,6 +14,10 @@ const settings: RoomSettings = {
   votingSeconds: 30,
   maxPlayers: 6,
   allowCustomStickers: true,
+  allowText: true,
+  maxStickers: 0,
+  stickerPackSize: 0,
+  fasterEachRound: false,
 };
 
 const player = (id: string, nickname: string, isHost = false): Player => ({
@@ -48,6 +52,7 @@ function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
     startMatch: vi.fn().mockResolvedValue(undefined),
     submit: vi.fn().mockResolvedValue(true),
     vote: vi.fn().mockResolvedValue(undefined),
+    guess: vi.fn().mockResolvedValue(undefined),
     advance: vi.fn().mockResolvedValue(undefined),
     returnToLobby: vi.fn().mockResolvedValue(undefined),
     leaveRoom: vi.fn().mockResolvedValue(undefined),
@@ -66,11 +71,24 @@ describe('presets', () => {
     expect(findPreset({ ...settings, rounds: 7 })).toBeUndefined();
 
     const telephone = PRESETS.find((p) => p.id === 'telephone')!;
-    expect(applyPreset({ ...settings, allowCustomStickers: false }, telephone)).toEqual({
+    expect(applyPreset({ ...settings, allowCustomStickers: false, allowText: false }, telephone)).toEqual({
       ...telephone.settings,
       maxPlayers: 6,
       allowCustomStickers: false,
+      allowText: false,
     });
+    // Sticker rules are part of a mode: Limited Edition sets them, Classic clears them again.
+    const limited = applyPreset(
+      settings,
+      PRESETS.find((p) => p.id === 'limited')!,
+    );
+    expect(findPreset(limited)?.id).toBe('limited');
+    expect(findPreset({ ...limited, maxStickers: 8 })).toBeUndefined();
+    const classic = applyPreset(
+      limited,
+      PRESETS.find((p) => p.id === 'classic')!,
+    );
+    expect(classic).toMatchObject({ maxStickers: 0, stickerPackSize: 0 });
     // Voting time is irrelevant in Telephone, so it does not break the match.
     expect(findPreset({ ...applyPreset(settings, telephone), votingSeconds: 90 })?.id).toBe('telephone');
   });
@@ -85,15 +103,14 @@ describe('LobbyView', () => {
     expect(screen.getByRole('tab', { name: 'Game mode' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /^Classic/ })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: /Quick round/ }));
+    expect(screen.getAllByRole('button', { pressed: false }).length).toBeGreaterThanOrEqual(
+      PRESETS.length - 1,
+    );
+    await user.click(screen.getByRole('button', { name: /Complete the Picture/ }));
 
     expect(actions.updateSettings).toHaveBeenCalledWith({
-      mode: 'competitive',
-      rounds: 2,
-      creationSeconds: 60,
-      votingSeconds: 20,
-      maxPlayers: 6,
-      allowCustomStickers: true,
+      ...settings,
+      mode: 'completeThePicture',
     });
   });
 
@@ -117,7 +134,7 @@ describe('LobbyView', () => {
   it('lets only the host change settings and start', () => {
     renderLobby('sam');
 
-    expect(screen.getByRole('button', { name: /Quick round/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Secret Prompt/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /Change the settings/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Room size')).not.toBeInTheDocument();
@@ -133,6 +150,31 @@ describe('LobbyView', () => {
     expect(screen.getByRole('heading', { name: /Sticker Telephone/ })).toHaveTextContent('Custom');
     expect(screen.getByLabelText('Laps around the table')).toHaveValue('4');
     expect(screen.queryByLabelText('Voting time')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Time per turn')).toBeInTheDocument();
+  });
+
+  it('shows the sticker rules and only the settings Exquisite Stickers uses', async () => {
+    const { actions, user } = renderLobby('host', {
+      ...settings,
+      mode: 'exquisiteStickers',
+      rounds: 1,
+      creationSeconds: 60,
+    });
+
+    expect(screen.getByRole('button', { name: /^Exquisite Stickers/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+
+    expect(screen.queryByLabelText('Rounds')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Voting time')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Time per part')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Sticker pack'), '10');
+    expect(actions.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ stickerPackSize: 10 }));
+    await user.click(screen.getByRole('checkbox', { name: 'Allow text' }));
+    expect(actions.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ allowText: false }));
   });
 
   it('asks before leaving the room', async () => {

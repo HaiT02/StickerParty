@@ -60,12 +60,33 @@ public sealed record MatchSummaryResponse(Guid MatchId, GameMode Mode, int Round
 
 // ------------------------------------------------------------------ real-time (SignalR)
 
-public sealed record RoomSettingsDto(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers, bool AllowCustomStickers = true)
+public sealed record RoomSettingsDto(
+    GameMode Mode,
+    int Rounds,
+    int CreationSeconds,
+    int VotingSeconds,
+    int MaxPlayers,
+    bool AllowCustomStickers = true,
+    bool AllowText = true,
+    int MaxStickers = 0,
+    int StickerPackSize = 0,
+    bool FasterEachRound = false)
 {
     public static RoomSettingsDto From(RoomSettings settings) =>
-        new(settings.Mode, settings.Rounds, settings.CreationSeconds, settings.VotingSeconds, settings.MaxPlayers, settings.AllowCustomStickers);
+        new(
+            settings.Mode,
+            settings.Rounds,
+            settings.CreationSeconds,
+            settings.VotingSeconds,
+            settings.MaxPlayers,
+            settings.AllowCustomStickers,
+            settings.AllowText,
+            settings.MaxStickers,
+            settings.StickerPackSize,
+            settings.FasterEachRound);
 
-    public RoomSettings ToDomain() => new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers);
+    public RoomSettings ToDomain() =>
+        new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers, AllowText, MaxStickers, StickerPackSize, FasterEachRound);
 }
 
 public sealed record PlayerDto(
@@ -96,8 +117,13 @@ public sealed record RoomStateDto(
     IReadOnlyList<PlayerDto> Players,
     CompetitiveStateDto? Competitive,
     TelephoneStateDto? Telephone,
-    IReadOnlyList<StandingDto>? Standings);
+    IReadOnlyList<StandingDto>? Standings,
+    ExquisiteStateDto? Exquisite = null,
+    GameMode? MatchMode = null);
 
+/// <param name="Votes">Votes, or in Secret Prompt the number of players who guessed the prompt right.</param>
+/// <param name="YourGuess">Secret Prompt: the option the viewer picked for this creation.</param>
+/// <param name="Prompt">Secret Prompt: the creation's real prompt, shown with the results.</param>
 public sealed record SubmissionDto(
     Guid Id,
     Composition Composition,
@@ -105,10 +131,18 @@ public sealed record SubmissionDto(
     Guid? AuthorId,
     string? AuthorNickname,
     int? Votes,
-    int? Points);
+    int? Points,
+    int? YourGuess = null,
+    string? Prompt = null);
 
 public sealed record HighlightDto(int RoundNumber, string Prompt, SubmissionDto Submission);
 
+/// <param name="Prompt">The viewer's prompt (their own secret one in Secret Prompt).</param>
+/// <param name="Base">Locked starting stickers to build on, if the mode has them.</param>
+/// <param name="Reference">Knock-Off: the picture to copy, while it can be seen.</param>
+/// <param name="ReferenceVisibleUntil">Knock-Off: when the picture disappears.</param>
+/// <param name="StickerPack">The only stickers allowed this round, or null for all.</param>
+/// <param name="PromptOptions">Secret Prompt: the prompts to guess from.</param>
 public sealed record CompetitiveStateDto(
     int RoundNumber,
     int TotalRounds,
@@ -117,7 +151,12 @@ public sealed record CompetitiveStateDto(
     Composition? YourSubmission,
     IReadOnlyList<SubmissionDto> Submissions,
     Guid? YourVote,
-    IReadOnlyList<HighlightDto> Highlights);
+    IReadOnlyList<HighlightDto> Highlights,
+    Composition? Base = null,
+    Composition? Reference = null,
+    DateTimeOffset? ReferenceVisibleUntil = null,
+    IReadOnlyList<string>? StickerPack = null,
+    IReadOnlyList<string>? PromptOptions = null);
 
 public sealed record ChainLinkDto(int TurnNumber, Guid PlayerId, string Nickname, Composition Composition, bool Skipped);
 
@@ -130,4 +169,24 @@ public sealed record TelephoneStateDto(
     string? Prompt,
     Composition? StartingComposition,
     IReadOnlyList<ChainLinkDto> RevealedLinks,
-    int TotalLinks);
+    int TotalLinks,
+    IReadOnlyList<string>? StickerPack = null);
+
+public sealed record CreaturePartDto(string Section, Guid PlayerId, string Nickname, Composition Composition, bool Skipped);
+
+public sealed record CreatureDto(int Number, string Theme, IReadOnlyList<CreaturePartDto> Parts);
+
+/// <param name="Section">The part the viewer is making now ("head", "body" or "legs").</param>
+/// <param name="PartAbove">The part above the viewer's, so they can line theirs up (only its edge is shown).</param>
+public sealed record ExquisiteStateDto(
+    int Step,
+    int TotalSteps,
+    IReadOnlyList<string> Sections,
+    string? Section,
+    string? Theme,
+    bool YouSubmitted,
+    Composition? YourPart,
+    Composition? PartAbove,
+    IReadOnlyList<string>? StickerPack,
+    IReadOnlyList<CreatureDto> RevealedCreatures,
+    int TotalCreatures);

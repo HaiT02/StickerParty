@@ -22,6 +22,8 @@ export interface GameActions {
   startMatch: () => Promise<void>;
   submit: (composition: Composition) => Promise<boolean>;
   vote: (submissionId: string) => Promise<void>;
+  /** Secret Prompt: guess which of the prompt options a creation shows. */
+  guess: (submissionId: string, option: number) => Promise<void>;
   advance: () => Promise<void>;
   returnToLobby: () => Promise<void>;
   leaveRoom: () => Promise<void>;
@@ -207,6 +209,7 @@ export function useGameSession(): GameSession {
     startMatch: async () => void (await invoke('StartMatch')),
     submit: (composition) => invoke('SubmitComposition', composition),
     vote: async (submissionId) => void (await invoke('CastVote', submissionId)),
+    guess: async (submissionId, option) => void (await invoke('GuessPrompt', submissionId, option)),
     advance: async () => void (await invoke('Advance')),
     returnToLobby: async () => void (await invoke('ReturnToLobby')),
   };

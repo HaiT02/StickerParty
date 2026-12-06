@@ -6,6 +6,8 @@ public static class ScoreCalculator
 {
     public const int PointsPerVote = 100;
     public const int RoundWinnerBonus = 50;
+    public const int PointsPerCorrectGuess = 100;
+    public const int PointsPerGuessedCreation = 50;
 
     /// <summary>
     /// Points per author for one round: 100 per vote received, plus a bonus for the
@@ -32,6 +34,31 @@ public static class ScoreCalculator
             }
 
             points[authorId] = points.GetValueOrDefault(authorId) + awarded;
+        }
+
+        return points;
+    }
+
+    /// <summary>
+    /// Secret Prompt points for one round: 100 for each prompt a player guesses right, and 50 to the
+    /// author for each player who guessed their prompt (a clear picture pays off).
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, int> CalculateGuessPoints(
+        IEnumerable<(Guid SubmissionId, Guid AuthorId, int CorrectOption)> submissions,
+        IEnumerable<(Guid GuesserId, Guid SubmissionId, int Option)> guesses)
+    {
+        var bySubmission = submissions.ToDictionary(s => s.SubmissionId);
+        var points = bySubmission.Values.ToDictionary(s => s.AuthorId, _ => 0);
+
+        foreach (var (guesserId, submissionId, option) in guesses)
+        {
+            if (!bySubmission.TryGetValue(submissionId, out var submission) || submission.CorrectOption != option)
+            {
+                continue;
+            }
+
+            points[guesserId] = points.GetValueOrDefault(guesserId) + PointsPerCorrectGuess;
+            points[submission.AuthorId] += PointsPerGuessedCreation;
         }
 
         return points;

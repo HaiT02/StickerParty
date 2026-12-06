@@ -20,4 +20,19 @@ public static class GameTiming
 
     /// <summary>Upper bound for the number of turns in one Sticker Telephone chain.</summary>
     public const int MaxTelephoneTurns = 24;
+
+    /// <summary>Delay between each creature of the Exquisite Stickers reveal.</summary>
+    public static readonly TimeSpan CreatureRevealStep = TimeSpan.FromSeconds(8);
+
+    /// <summary>Wrong prompts mixed in with the real ones in Secret Prompt, so guessing is not too easy.</summary>
+    public const int SecretPromptDecoys = 2;
+
+    /// <summary>Missing Piece: how many things each turn must take away and add.</summary>
+    public const int MissingPieceRemove = 1;
+
+    public const int MissingPieceAdd = 2;
+
+    /// <summary>How long Knock-Off shows the picture to copy: 15 seconds, or a third of a short round.</summary>
+    public static TimeSpan KnockOffPeek(int creationSeconds) =>
+        TimeSpan.FromSeconds(Math.Min(15, creationSeconds / 3));
 }

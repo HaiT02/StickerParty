@@ -71,18 +71,18 @@ public sealed class AccountStore(StickerPartyDbContext db) : IAccountStore
 
     public async Task<PlayerStats> GetStatsAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var competitive = GameMode.Competitive.ToString();
+        var scored = GameModes.Scored.Select(m => m.ToString()).ToHashSet(StringComparer.Ordinal);
         var rows = await db.MatchParticipants
             .AsNoTracking()
             .Where(p => p.UserId == userId)
             .Join(db.Matches, p => p.MatchId, m => m.Id, (p, m) => new { p.Placement, p.FinalScore, m.Mode })
             .ToListAsync(cancellationToken);
 
-        // Telephone is played together, so only competitive matches have winners and points.
+        // Telephone-like modes are played together, so only scored modes have winners and points.
         return new PlayerStats(
             MatchesPlayed: rows.Count,
-            Wins: rows.Count(r => r.Mode == competitive && r.Placement == 1),
-            TotalPoints: rows.Where(r => r.Mode == competitive).Sum(r => r.FinalScore));
+            Wins: rows.Count(r => scored.Contains(r.Mode) && r.Placement == 1),
+            TotalPoints: rows.Where(r => scored.Contains(r.Mode)).Sum(r => r.FinalScore));
     }
 
     private async Task EnsureUsernameFreeAsync(string username, CancellationToken cancellationToken)

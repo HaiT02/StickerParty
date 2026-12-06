@@ -1052,6 +1052,11 @@ dialog.dialog--fullscreen {
 }
 .lobby__tab-panel {
   min-height: 22rem;
+  /* Many game modes: the panel scrolls instead of pushing the page down. */
+  max-height: 31rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .lobby__hint {
   text-align: center;
@@ -1161,6 +1166,10 @@ dialog.dialog--fullscreen {
 }
 .presets__item {
   position: relative;
+}
+.lobby__tab-panel .presets {
+  /* Room for the badges that stick out of the selected card inside the scrolling panel. */
+  padding: 0.8rem 0.6rem 0.4rem;
 }
 .preset__gear {
   position: absolute;
@@ -1311,6 +1320,7 @@ dialog.dialog--fullscreen {
   }
   .lobby__tab-panel {
     min-height: 0;
+    max-height: 26rem;
   }
   .tabs__tab {
     padding-inline: 0.4rem;
@@ -1386,6 +1396,12 @@ dialog.dialog--fullscreen {
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
+}
+.settings__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.4rem;
+  margin-top: 0.4rem;
 }
 .settings__grid {
   display: grid;
@@ -1996,4 +2012,156 @@ dialog.dialog--fullscreen {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ------------------------------------------------------- game mode extras */
+
+/* Locked starting stickers (Complete the Picture, Sticker Fashion) */
+.canvas-item--locked {
+  pointer-events: none;
+}
+.editor__limit--full {
+  color: var(--error);
+}
+
+/* Knock-Off: the picture to copy */
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  padding: 1rem;
+  background: var(--lavender);
+}
+.reference__picture {
+  flex: 0 1 22rem;
+  min-width: 12rem;
+}
+.reference__text {
+  flex: 1 1 14rem;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+.reference__title {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 1.6rem;
+}
+.reference--gone {
+  display: block;
+  margin: 0;
+  font-weight: 700;
+}
+.reference--small {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  width: min(100%, 18rem);
+  margin-inline: auto;
+  padding: 0.7rem 1rem;
+}
+.reference--small .reference__picture {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Secret Prompt */
+.gallery__prompt {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+.gallery__footer--stacked {
+  display: grid;
+  justify-content: stretch;
+}
+.guess {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+.guess .input {
+  flex: 1;
+  min-width: 0;
+}
+.guess--locked {
+  font-weight: 700;
+}
+
+/* Exquisite Stickers: the edge of the part above */
+.part-edge {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+.part-edge__label {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.part-edge__window {
+  position: relative;
+  /* The bottom 22% of a 4:3 picture. */
+  aspect-ratio: 4 / 0.66; /* 0.22 × 3 */
+  overflow: hidden;
+  border: 2.5px dashed var(--ink-soft);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  opacity: 0.85;
+}
+.part-edge__picture {
+  position: absolute;
+  inset: auto 0 0 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Exquisite Stickers: the finished creatures */
+.creatures {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+.creature {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  animation: pop-in 0.35s ease-out both;
+}
+.creature__theme {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 1.35rem;
+  line-height: 1.15;
+}
+.creature__body {
+  display: grid;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fffefb;
+}
+.creature__body .stage {
+  border: 0;
+  border-radius: 0;
+}
+.creature__part + .creature__part .stage {
+  /* A faint seam shows where one player's part meets the next. */
+  border-top: 2px dashed rgba(43, 43, 43, 0.15);
+}
+.creature__missing {
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+.creature__credits {
+  margin: 0;
 }

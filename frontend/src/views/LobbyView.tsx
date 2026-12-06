@@ -8,7 +8,7 @@ import { useToasts } from '../components/Toasts';
 import type { GameActions } from '../hooks/useGameSession';
 import { api } from '../lib/api';
 import { inviteLink, loadGuest } from '../lib/identity';
-import { applyPreset, findPreset, MODE_INFO, PRESETS } from '../lib/presets';
+import { applyPreset, findPreset, isScored, MODE_INFO, PRESETS } from '../lib/presets';
 import { SETTINGS_LIMITS, type MatchSummary, type RoomSettings, type RoomState } from '../lib/types';
 
 interface LobbyViewProps {
@@ -294,8 +294,8 @@ interface SettingsFormProps {
 /** The settings of the current game mode only; the mode itself is picked on the Game mode tab. */
 function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsFormProps) {
   const update = (patch: Partial<RoomSettings>) => void onChange({ ...settings, ...patch });
-  const telephone = settings.mode === 'telephone';
   const mode = MODE_INFO[settings.mode];
+  const flow = mode.flow;
   const preset = findPreset(settings);
 
   return (
@@ -319,22 +319,26 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
       <fieldset className="settings__fieldset" disabled={!isHost}>
         <legend className="visually-hidden">Settings for {mode.name}</legend>
         <div className="settings__grid">
+          {flow !== 'sections' && (
+            <label className="field">
+              <span className="field-label">{flow === 'chain' ? 'Laps around the table' : 'Rounds'}</span>
+              <select
+                className="input"
+                value={settings.rounds}
+                onChange={(e) => update({ rounds: Number(e.target.value) })}
+              >
+                {range(SETTINGS_LIMITS.rounds.min, SETTINGS_LIMITS.rounds.max).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="field">
-            <span className="field-label">{telephone ? 'Laps around the table' : 'Rounds'}</span>
-            <select
-              className="input"
-              value={settings.rounds}
-              onChange={(e) => update({ rounds: Number(e.target.value) })}
-            >
-              {range(SETTINGS_LIMITS.rounds.min, SETTINGS_LIMITS.rounds.max).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">{telephone ? 'Time per turn' : 'Creation time'}</span>
+            <span className="field-label">
+              {flow === 'chain' ? 'Time per turn' : flow === 'sections' ? 'Time per part' : 'Creation time'}
+            </span>
             <select
               className="input"
               value={settings.creationSeconds}
@@ -347,9 +351,11 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
               ))}
             </select>
           </label>
-          {!telephone && (
+          {flow === 'rounds' && (
             <label className="field">
-              <span className="field-label">Voting time</span>
+              <span className="field-label">
+                {settings.mode === 'secretPrompt' ? 'Guessing time' : 'Voting time'}
+              </span>
               <select
                 className="input"
                 value={settings.votingSeconds}
@@ -363,15 +369,67 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
               </select>
             </label>
           )}
+          <label className="field">
+            <span className="field-label">Stickers per picture</span>
+            <select
+              className="input"
+              value={settings.maxStickers}
+              onChange={(e) => update({ maxStickers: Number(e.target.value) })}
+            >
+              {SETTINGS_LIMITS.maxStickers.map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'No limit' : `At most ${n}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Sticker pack</span>
+            <select
+              className="input"
+              value={settings.stickerPackSize}
+              onChange={(e) => update({ stickerPackSize: Number(e.target.value) })}
+            >
+              {SETTINGS_LIMITS.stickerPackSize.map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'All stickers' : `${n} random stickers`}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-        <label className="check settings__check">
-          <input
-            type="checkbox"
-            checked={settings.allowCustomStickers}
-            onChange={(e) => update({ allowCustomStickers: e.target.checked })}
-          />{' '}
-          Allow players&apos; own stickers and GIFs
-        </label>
+        <div className="settings__checks">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={settings.fasterEachRound}
+              onChange={(e) => update({ fasterEachRound: e.target.checked })}
+            />{' '}
+            Less time {flow === 'chain' ? 'each lap' : flow === 'sections' ? 'for each part' : 'each round'}
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={settings.allowText}
+              onChange={(e) => update({ allowText: e.target.checked })}
+            />{' '}
+            Allow text
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={settings.allowCustomStickers}
+              onChange={(e) => update({ allowCustomStickers: e.target.checked })}
+            />{' '}
+            Allow players&apos; own stickers and GIFs
+          </label>
+        </div>
+        {settings.stickerPackSize > 0 && (
+          <p className="muted small">
+            Everyone gets the same {settings.stickerPackSize} random stickers each{' '}
+            {flow === 'rounds' ? 'round' : flow === 'chain' ? 'turn' : 'part'}, and only those can be used.
+          </p>
+        )}
       </fieldset>
     </div>
   );
@@ -401,9 +459,9 @@ function MatchHistory({ code }: { code: string }) {
           const winners = match.standings.filter((s) => s.placement === 1).map((s) => s.nickname);
           return (
             <li key={match.matchId}>
-              <span className="badge">{match.mode === 'telephone' ? 'Telephone' : 'Competitive'}</span>{' '}
-              {match.mode === 'telephone' ? (
-                <span>{match.standings.length} players told a story together</span>
+              <span className="badge">{MODE_INFO[match.mode]?.name ?? 'Game'}</span>{' '}
+              {!isScored(match.mode) ? (
+                <span>{match.standings.length} players made something together</span>
               ) : (
                 <span>
                   <span aria-hidden="true">🏆</span> {winners.join(' & ')} won with{' '}

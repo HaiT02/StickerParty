@@ -12,18 +12,31 @@ GameLoopService (every 250 ms) ─▶ RoomService.TickAsync ─▶ GameRoom.Tick
 
 - **Domain** (`StickerParty.Domain`) has no dependencies. `GameRoom` is the aggregate: membership, settings, the phase
   state machine, submissions, votes, scoring, host hand-over and the Telephone chain. Every method receives the
-  current time, so tests can jump through a whole match instantly.
+  current time, so tests can jump through a whole match instantly. Random content (scenes, dress-up models,
+  Knock-Off pictures, sticker packs) comes from `IGameContent`, which tests seed so every run is the same.
 - **Infrastructure** maps finished matches and lobby events to tables and serves the sticker library.
 - **Api** wires it together. The hub and controllers are thin; `RoomService` owns locking, broadcasting and
   persistence. Each connected player gets a personal snapshot from `RoomStateMapper`.
 
 ## Phase flow
 
+Each game mode belongs to one of three flows (`GameModes.FlowOf`), and modes with the same flow share the state
+machine and the screens:
+
 ```text
-Competitive: Lobby → Creating → Voting → RoundResults ─┬─▶ Creating (next round)
-                                                       └─▶ MatchOver → Lobby (rematch)
-Telephone:   Lobby → Creating (turn 1 … N, one player at a time) → ChainReveal → MatchOver
+Rounds   (Competitive, Complete the Picture, Sticker Fashion, Knock-Off, Poster Battle, Secret Prompt):
+         Lobby → Creating → Voting → RoundResults ─┬─▶ Creating (next round)
+                                                   └─▶ MatchOver → Lobby (rematch)
+Chain    (Sticker Telephone, Missing Piece):
+         Lobby → Creating (turn 1 … N, one player at a time) → ChainReveal → MatchOver
+Sections (Exquisite Stickers):
+         Lobby → Creating (head, then body, then legs; everyone at once) → ChainReveal (one creature at a time) → MatchOver
 ```
+
+The modes differ in how a round is set up (`BeginRound`: a locked base layer, a reference that hides itself after
+the peek, a different secret prompt per player, a sticker pack) and in how a creation is checked (`CheckRules`).
+Secret Prompt replaces votes with guesses and scores them with `ScoreCalculator.CalculateGuessPoints`. In Exquisite
+Stickers, player *i* works on creature (*i* + step) mod *n*, so nobody makes two parts of the same creature.
 
 A phase ends when its deadline passes or early when every present player is done. The host can skip a timer. In
 Telephone, a turn that times out adds a "skipped" link that carries the previous picture forward, and absent players

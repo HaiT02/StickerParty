@@ -16,8 +16,11 @@ public static class RoomStateMapper
     public static RoomStateDto Map(GameRoom room, Guid viewerId, DateTimeOffset now)
     {
         var match = room.CurrentMatch;
-        var round = match?.CurrentRound;
+        var flow = match is null ? (MatchFlow?)null : GameModes.FlowOf(match.Mode);
+        var round = flow == MatchFlow.Rounds ? match!.CurrentRound : null;
         var chain = match?.Chain;
+        var exquisite = match?.Exquisite;
+        var creating = room.Phase == RoomPhase.Creating;
 
         var players = room.Players
             .Select(p => new PlayerDto(
@@ -28,18 +31,17 @@ public static class RoomStateMapper
                 p.IsConnected,
                 p.HasLeft,
                 p.Score,
-                HasSubmitted: room.Phase == RoomPhase.Creating && round is not null && chain is null && round.HasSubmitted(p.Id),
-                HasVoted: room.Phase == RoomPhase.Voting && round is not null && round.HasVoted(p.Id),
-                IsActiveTurn: room.Phase == RoomPhase.Creating && chain is not null && chain.ActivePlayerId == p.Id))
+                HasSubmitted: creating && ((round?.HasSubmitted(p.Id) ?? false) || (exquisite?.HasSubmitted(p.Id) ?? false)),
+                HasVoted: room.Phase == RoomPhase.Voting && round is not null &&
+                    (round.IsSecret ? round.HasGuessedAll(p.Id) : round.HasVoted(p.Id)),
+                IsActiveTurn: creating && chain is not null && chain.ActivePlayerId == p.Id))
             .ToList();
 
-        var competitive = match is { Mode: GameMode.Competitive } && round is not null
-            ? MapCompetitive(room, match, round, viewerId)
-            : null;
-
+        var competitive = round is not null ? MapCompetitive(room, match!, round, viewerId) : null;
         var telephone = chain is not null ? MapTelephone(room, chain, viewerId) : null;
+        var creatures = exquisite is not null ? MapExquisite(room, exquisite, viewerId) : null;
 
-        var showStandings = match is { Mode: GameMode.Competitive } &&
+        var showStandings = match is not null && GameModes.IsScored(match.Mode) &&
             room.Phase is RoomPhase.RoundResults or RoomPhase.MatchOver;
 
         return new RoomStateDto(
@@ -53,7 +55,9 @@ public static class RoomStateMapper
             players,
             competitive,
             telephone,
-            showStandings ? room.GetStandings().Select(StandingDto.From).ToList() : null);
+            showStandings ? room.GetStandings().Select(StandingDto.From).ToList() : null,
+            creatures,
+            match?.Mode);
     }
 
     private static CompetitiveStateDto MapCompetitive(GameRoom room, Match match, CompetitiveRound round, Guid viewerId)
@@ -69,7 +73,7 @@ public static class RoomStateMapper
                 .Select(s => ToDto(room, round, s, viewerId, revealAuthors: false))
                 .ToList(),
             RoomPhase.RoundResults or RoomPhase.MatchOver => round.Submissions
-                .OrderByDescending(s => round.VotesFor(s.Id))
+                .OrderByDescending(s => Score(round, s))
                 .ThenBy(s => s.SubmittedAt)
                 .Select(s => ToDto(room, round, s, viewerId, revealAuthors: true))
                 .ToList(),
@@ -82,34 +86,48 @@ public static class RoomStateMapper
                 .Select(r =>
                 {
                     var best = r.Submissions
-                        .OrderByDescending(s => r.VotesFor(s.Id))
+                        .OrderByDescending(s => Score(r, s))
                         .ThenBy(s => s.SubmittedAt)
                         .First();
-                    return new HighlightDto(r.Number, r.Prompt, ToDto(room, r, best, viewerId, revealAuthors: true));
+                    return new HighlightDto(r.Number, r.PromptFor(best.AuthorId), ToDto(room, r, best, viewerId, revealAuthors: true));
                 })
                 .ToList()
             : [];
 
+        // Knock-Off: the picture to copy is hidden for part of the creating phase, and shown again after.
+        var showReference = room.Phase != RoomPhase.Creating || !round.IsReferenceHidden;
+
         return new CompetitiveStateDto(
             round.Number,
             match.Settings.Rounds,
-            round.Prompt,
+            round.PromptFor(viewerId),
             yours is not null,
-            yours?.Composition,
+            yours is null ? null : round.Display(yours.Composition),
             submissions,
             round.VoteBy(viewerId)?.SubmissionId,
-            highlights);
+            highlights,
+            round.Base.IsEmpty ? null : round.Base,
+            showReference ? round.Reference : null,
+            round.ReferenceVisibleUntil,
+            round.StickerPack,
+            room.Phase is RoomPhase.Voting or RoomPhase.RoundResults or RoomPhase.MatchOver ? round.PromptOptions : null);
     }
+
+    /// <summary>What ranks a creation: votes, or correct guesses in Secret Prompt.</summary>
+    private static int Score(CompetitiveRound round, Submission submission) =>
+        round.IsSecret ? round.CorrectGuessesFor(submission) : round.VotesFor(submission.Id);
 
     private static SubmissionDto ToDto(GameRoom room, CompetitiveRound round, Submission submission, Guid viewerId, bool revealAuthors) =>
         new(
             submission.Id,
-            submission.Composition,
+            round.Display(submission.Composition),
             submission.AuthorId == viewerId,
             revealAuthors ? submission.AuthorId : null,
             revealAuthors ? NicknameOf(room, submission.AuthorId) : null,
-            revealAuthors ? round.VotesFor(submission.Id) : null,
-            revealAuthors ? round.PointsAwarded.GetValueOrDefault(submission.AuthorId) : null);
+            revealAuthors ? Score(round, submission) : null,
+            revealAuthors ? round.PointsAwarded.GetValueOrDefault(submission.AuthorId) : null,
+            round.IsSecret ? round.GuessBy(viewerId, submission.Id)?.Option : null,
+            round.IsSecret && (revealAuthors || submission.AuthorId == viewerId) ? round.PromptFor(submission.AuthorId) : null);
 
     private static TelephoneStateDto MapTelephone(GameRoom room, TelephoneChain chain, Guid viewerId)
     {
@@ -138,7 +156,41 @@ public static class RoomStateMapper
             prompt,
             isYourTurn && !startsFresh ? chain.LatestComposition : null,
             links,
-            chain.Links.Count);
+            chain.Links.Count,
+            isYourTurn ? chain.StickerPack : null);
+    }
+
+    private static ExquisiteStateDto MapExquisite(GameRoom room, ExquisiteGame game, Guid viewerId)
+    {
+        var creating = room.Phase == RoomPhase.Creating;
+        var creature = creating ? game.CreatureFor(viewerId) : null;
+        var yourPart = creature?.Parts[game.Step];
+
+        var revealed = room.Phase is RoomPhase.ChainReveal or RoomPhase.MatchOver
+            ? game.Creatures
+                .Take(game.RevealedCount)
+                .Select(c => new CreatureDto(
+                    c.Number,
+                    c.Theme,
+                    c.Parts
+                        .OfType<CreaturePart>()
+                        .Select(p => new CreaturePartDto(ExquisiteGame.SectionNames[p.Section], p.PlayerId, NicknameOf(room, p.PlayerId), p.Composition, p.Skipped))
+                        .ToList()))
+                .ToList()
+            : [];
+
+        return new ExquisiteStateDto(
+            game.Step + 1,
+            game.TotalSteps,
+            ExquisiteGame.SectionNames,
+            creature is null ? null : ExquisiteGame.SectionNames[game.Step],
+            creature?.Theme,
+            yourPart is not null,
+            yourPart?.Composition,
+            creature is null ? null : game.PartAbove(viewerId),
+            creature is null ? null : game.StickerPack,
+            revealed,
+            game.Creatures.Count);
     }
 
     private static string NicknameOf(GameRoom room, Guid playerId) =>

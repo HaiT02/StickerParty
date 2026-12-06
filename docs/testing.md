@@ -4,9 +4,9 @@
 
 | Suite | Count | What it covers |
 | ----- | ----- | -------------- |
-| `StickerParty.Domain.Tests` (xUnit) | 110 | Room codes, nicknames and avatars, user name and password rules, the name filter (blocked words and look-alike tricks, without blocking names like "Scunthorpe" or "Peacock"), image format and size detection from the bytes, the host's custom-sticker switch, joining/leaving, host hand-over, lobby pruning, settings validation, the full competitive phase flow, early advance, no self-votes, one vote per round, scoring and tie placements, composition sanitising, Telephone turn order, skipped turns and the chain reveal. |
-| `StickerParty.Api.Tests` (xUnit + `WebApplicationFactory`) | 37 | REST endpoints with ProblemDetails codes (including avatars), accounts (sign-up, unique names, hashed passwords, log in from another device, same answer for wrong name and wrong password, a guest keeping its id when it signs up, stats), picture uploads (served back with a sandbox CSP, de-duplicated, SVG disguised as PNG refused), account sticker libraries, a game that uses an uploaded sticker, auth requirements, room full, sticker search, static stickers and `/health`; two real SignalR clients playing a full match that is then read back from the database; rule violations over the hub; lobby updates and disconnects. |
-| Frontend (Vitest + React Testing Library) | 49 | Account dialog (log in, wrong password, sign-up from a guest, stats and log out), custom sticker helpers, the host's custom-sticker switch, start screen tabs and character picker, sound toggle and which game event plays which sound, how-to-play carousel, lobby presets and host-only controls, editor reducer (limits, clamping, undo of a whole drag, layers, spread-out placement), time and identity helpers, error messages, start-screen validation, player status text, voting view (no button for your own creation, vote locked after voting). |
+| `StickerParty.Domain.Tests` (xUnit) | 126 | Room codes, nicknames and avatars, user name and password rules, the name filter (blocked words and look-alike tricks, without blocking names like "Scunthorpe" or "Peacock"), image format and size detection from the bytes, the host's custom-sticker switch, joining/leaving, host hand-over, lobby pruning, settings validation, the full competitive phase flow, early advance, no self-votes, one vote per round, scoring and tie placements, composition sanitising, Telephone turn order, skipped turns and the chain reveal; every game mode: scene and model layers, the Knock-Off reference hiding after the peek, sticker packs and caps, text and custom sticker rules, the faster timer, Secret Prompt options and guess scoring, Missing Piece (take one, add two) and Exquisite Stickers rotation, skipped parts and creature reveal. |
+| `StickerParty.Api.Tests` (xUnit + `WebApplicationFactory`) | 39 | REST endpoints with ProblemDetails codes (including avatars), accounts (sign-up, unique names, hashed passwords, log in from another device, same answer for wrong name and wrong password, a guest keeping its id when it signs up, stats), picture uploads (served back with a sandbox CSP, de-duplicated, SVG disguised as PNG refused), account sticker libraries, a game that uses an uploaded sticker, auth requirements, room full, sticker search, static stickers and `/health`; two real SignalR clients playing a full match that is then read back from the database; rule violations over the hub; lobby updates and disconnects; a Secret Prompt match with guesses over the hub and an Exquisite Stickers match from start to reveal. |
+| Frontend (Vitest + React Testing Library) | 56 | Account dialog (log in, wrong password, sign-up from a guest, stats and log out), custom sticker helpers, the host's custom-sticker switch, start screen tabs and character picker, sound toggle and which game event plays which sound, how-to-play carousel, lobby presets and host-only controls, editor reducer (limits, clamping, undo of a whole drag, layers, spread-out placement), time and identity helpers, error messages, start-screen validation, player status text, voting view (no button for your own creation, vote locked after voting), game mode cards and per-mode custom settings, Secret Prompt guessing, the Knock-Off original next to the copies, the Missing Piece check and the Exquisite Stickers gallery. |
 
 Run everything:
 
@@ -52,6 +52,19 @@ Use two or more browser tabs (each tab is its own guest) or devices on the same 
 - [ ] Voting is anonymous, your own creation has no vote button, and a vote cannot be changed.
 - [ ] Round results show authors, votes and points; the scoreboard is correct over several rounds.
 - [ ] Final results show the podium; the host can start a rematch.
+
+**Game modes**
+- [ ] The Game mode tab scrolls inside its box and shows all 12 cards; the gear on the selected card opens Custom
+      settings, which only show that mode's settings.
+- [ ] Limited Edition: only the dealt pack is offered, the counter stops at 5 stickers and the server refuses more.
+- [ ] Speed run: each round has less time than the last, never under 20 s.
+- [ ] Complete the Picture and Sticker Fashion: the scene or character is a locked layer under your stickers.
+- [ ] Knock-Off: the original disappears after the peek and is shown next to the copies when voting.
+- [ ] Secret Prompt: each player gets a different prompt; guessing replaces voting; right guesses give 100 to the
+      guesser and 50 to the author.
+- [ ] Exquisite Stickers: head, body and legs are made by different players who only see a strip of the part above;
+      the reveal stacks each creature and a missed part says so.
+- [ ] Missing Piece: passing on needs one thing taken away and two added.
 
 **Telephone**
 - [ ] Only the first player sees the prompt; the next player sees only the previous picture.

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using StickerParty.Api.Contracts;
 using StickerParty.Api.Tests.Infrastructure;
 using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Matches;
 using StickerParty.Domain.Rooms;
 
 namespace StickerParty.Api.Tests;
@@ -98,6 +99,67 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
         await game.Sam.Connection.StopAsync();
 
         await game.Host.WaitForAsync(s => s.Players.Single(p => p.Id == game.Sam.Guest.UserId).IsConnected == false);
+    }
+
+    [Fact]
+    public async Task Secret_prompt_hides_the_others_prompts_and_takes_guesses()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        await host.Connection.InvokeAsync("UpdateSettings", new RoomSettingsDto(GameMode.SecretPrompt, 1, 30, 15, 4));
+        await sam.WaitForAsync(s => s.Settings.Mode == GameMode.SecretPrompt);
+
+        await host.Connection.InvokeAsync("StartMatch");
+        var hostView = await host.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+        var samView = await sam.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+        Assert.NotEqual(hostView.Competitive!.Prompt, samView.Competitive!.Prompt);
+        Assert.Null(samView.Competitive.PromptOptions); // the options would give the prompts away
+
+        await host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+        await sam.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
+
+        var voting = await sam.WaitForAsync(s => s.Phase == RoomPhase.Voting);
+        var options = voting.Competitive!.PromptOptions!;
+        var hostsCreation = voting.Competitive.Submissions.Single(s => !s.IsYours);
+        Assert.Null(hostsCreation.Prompt);
+        Assert.Equal(samView.Competitive.Prompt, voting.Competitive.Submissions.Single(s => s.IsYours).Prompt);
+
+        var vote = await Assert.ThrowsAsync<HubException>(() => sam.Connection.InvokeAsync("CastVote", hostsCreation.Id));
+        Assert.Contains("guess", vote.Message, StringComparison.Ordinal);
+
+        await sam.Connection.InvokeAsync("GuessPrompt", hostsCreation.Id, options.ToList().IndexOf(hostView.Competitive.Prompt));
+        var hostVoting = await host.WaitForAsync(s => s.Phase == RoomPhase.Voting);
+        await host.Connection.InvokeAsync("GuessPrompt", hostVoting.Competitive!.Submissions.Single(s => !s.IsYours).Id, 0);
+
+        var results = await sam.WaitForAsync(s => s.Phase == RoomPhase.RoundResults);
+        var guessedRight = results.Competitive!.Submissions.Single(s => !s.IsYours);
+        Assert.Equal(1, guessedRight.Votes);
+        Assert.Equal(hostView.Competitive.Prompt, guessedRight.Prompt);
+        Assert.True(results.Standings!.Single(s => s.PlayerId == sam.Guest.UserId).Score >= 100);
+    }
+
+    [Fact]
+    public async Task Exquisite_stickers_reveals_creatures_made_by_both_players()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        await host.Connection.InvokeAsync("UpdateSettings", new RoomSettingsDto(GameMode.ExquisiteStickers, 1, 30, 15, 4));
+        await sam.WaitForAsync(s => s.Settings.Mode == GameMode.ExquisiteStickers);
+        await host.Connection.InvokeAsync("StartMatch");
+
+        for (var step = 1; step <= 3; step++)
+        {
+            var view = await sam.WaitForAsync(s => s.Phase == RoomPhase.Creating && s.Exquisite!.Step == step);
+            Assert.Equal(ExquisiteGame.SectionNames[step - 1], view.Exquisite!.Section);
+            Assert.Equal(step > 1, view.Exquisite.PartAbove is not null);
+            await host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+            await sam.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
+        }
+
+        var reveal = await host.WaitForAsync(s => s.Phase == RoomPhase.ChainReveal);
+        var creature = Assert.Single(reveal.Exquisite!.RevealedCreatures);
+        Assert.Equal(["head", "body", "legs"], creature.Parts.Select(p => p.Section));
+        Assert.Equal(2, creature.Parts.Select(p => p.PlayerId).Distinct().Count());
     }
 
     private static Composition Drawing(string stickerId) =>

@@ -2,6 +2,7 @@ import { DRAFT_PREFIX } from '../editor/useDraftEditor';
 import { CompositionView } from '../components/CompositionView';
 import { Countdown } from '../components/Countdown';
 import type { GameActions } from '../hooks/useGameSession';
+import { missingPieceProblem } from '../lib/composition';
 import type { ChainLink, RoomState, TelephoneState } from '../lib/types';
 import { PromptBanner, SubmitFlow } from './CreatingView';
 
@@ -14,6 +15,7 @@ interface TurnProps {
 /** The active player's turn: start from the prompt, or continue the previous picture. */
 export function TelephoneTurnView({ room, chain, actions }: TurnProps) {
   const starting = chain.startingComposition;
+  const missingPiece = room.matchMode === 'missingPiece';
 
   return (
     <div className="phase">
@@ -25,7 +27,11 @@ export function TelephoneTurnView({ room, chain, actions }: TurnProps) {
             <p className="prompt-banner__kicker">
               Your turn ({chain.turnNumber} of {chain.totalTurns})
             </p>
-            <p className="prompt-banner__prompt">Continue the story: add something new to this picture!</p>
+            <p className="prompt-banner__prompt">
+              {missingPiece
+                ? 'Something has to go! Take one thing away and add two new ones.'
+                : 'Continue the story: add something new to this picture!'}
+            </p>
           </div>
           <Countdown endsAt={room.phaseEndsAt} serverNow={room.serverNow} />
         </div>
@@ -37,6 +43,8 @@ export function TelephoneTurnView({ room, chain, actions }: TurnProps) {
         promptLabel={chain.prompt ?? 'Continue the story'}
         submitLabel="Pass it on →"
         onSubmit={actions.submit}
+        stickerPack={chain.stickerPack}
+        check={missingPiece ? (items) => missingPieceProblem(items, starting?.items ?? []) : undefined}
       />
     </div>
   );

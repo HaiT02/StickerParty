@@ -1,4 +1,5 @@
 using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Content;
 using StickerParty.Domain.Matches;
 using StickerParty.Domain.Players;
 using StickerParty.Domain.Prompts;
@@ -20,8 +21,9 @@ public enum RoomPhase
 /// <summary>
 /// Aggregate root for a private room and its server-authoritative match state machine.
 ///
-/// Competitive: Lobby → Creating → Voting → RoundResults → (next round …) → MatchOver
-/// Telephone:   Lobby → Creating (one turn per player) … → ChainReveal → MatchOver
+/// Round-based modes: Lobby → Creating → Voting → RoundResults → (next round …) → MatchOver
+/// Chain modes:       Lobby → Creating (one turn per player) … → ChainReveal → MatchOver
+/// Exquisite Stickers: Lobby → Creating (head, body, legs) → ChainReveal (one creature at a time) → MatchOver
 ///
 /// The class is not thread-safe. Callers must hold <see cref="SyncRoot"/> while
 /// reading or changing it. Time is always passed in, which keeps the rules testable.
@@ -30,6 +32,7 @@ public sealed class GameRoom
 {
     private readonly List<Player> _players = [];
     private readonly IPromptSource _prompts;
+    private readonly IGameContent _content;
     private CompletedMatch? _pendingCompletedMatch;
 
     public GameRoom(
@@ -39,13 +42,15 @@ public sealed class GameRoom
         string hostNickname,
         DateTimeOffset now,
         IPromptSource prompts,
-        string? hostAvatar = null)
+        string? hostAvatar = null,
+        IGameContent? content = null)
     {
         Id = id;
         Code = code;
         CreatedAt = now;
         LastActivityAt = now;
         _prompts = prompts;
+        _content = content ?? new RandomGameContent(new Random());
 
         _players.Add(new Player(hostId, Nickname.Normalize(hostNickname), Avatar.Normalize(hostAvatar, hostId), now));
         HostId = hostId;
@@ -221,16 +226,22 @@ public sealed class GameRoom
         CurrentMatch = new Match(Guid.NewGuid(), Settings, now);
         Touch(now);
 
-        if (Settings.Mode == GameMode.Competitive)
+        var order = present.Select(p => p.Id).ToList();
+        switch (GameModes.FlowOf(Settings.Mode))
         {
-            BeginRound(1, now);
-        }
-        else
-        {
-            var turnOrder = present.Select(p => p.Id).ToList();
-            var totalTurns = Math.Min(turnOrder.Count * Settings.Rounds, GameTiming.MaxTelephoneTurns);
-            CurrentMatch.Chain = new TelephoneChain(_prompts.Next(), turnOrder, totalTurns);
-            BeginTurn(0, now);
+            case MatchFlow.Rounds:
+                BeginRound(1, now);
+                break;
+            case MatchFlow.Chain:
+                var totalTurns = Math.Min(order.Count * Settings.Rounds, GameTiming.MaxTelephoneTurns);
+                CurrentMatch.Chain = new TelephoneChain(_prompts.Next(), order, totalTurns);
+                BeginTurn(0, now);
+                break;
+            case MatchFlow.Sections:
+                var themes = DistinctPrompts(PromptKind.Creature, order.Count);
+                CurrentMatch.Exquisite = new ExquisiteGame(order, themes);
+                BeginStep(0, now);
+                break;
         }
     }
 
@@ -283,38 +294,69 @@ public sealed class GameRoom
             throw new GameRuleException(ErrorCodes.InvalidComposition, "Add at least one sticker or some text before submitting.");
         }
 
-        if (!Settings.AllowCustomStickers && composition.Items.Any(item => CustomImage.TryParseStickerId(item.StickerId, out _)))
-        {
-            throw new GameRuleException(ErrorCodes.InvalidComposition, "The host has turned off custom stickers in this room.");
-        }
-
         var match = CurrentMatch!;
-        Touch(now);
 
-        if (match.Mode == GameMode.Competitive)
+        switch (GameModes.FlowOf(match.Mode))
         {
-            var round = match.CurrentRound!;
-            if (round.HasSubmitted(player.Id))
+            case MatchFlow.Rounds:
             {
-                throw new GameRuleException(ErrorCodes.AlreadySubmitted, "You have already submitted this round.");
+                var round = match.CurrentRound!;
+                if (round.HasSubmitted(player.Id))
+                {
+                    throw new GameRuleException(ErrorCodes.AlreadySubmitted, "You have already submitted this round.");
+                }
+
+                CheckRules(match.Settings, Composition.Empty, composition, round.StickerPack);
+                Touch(now);
+                round.AddSubmission(new Submission(Guid.NewGuid(), player.Id, composition, now));
+                if (EveryoneHasSubmitted(round))
+                {
+                    EndCreating(now);
+                }
+
+                break;
             }
 
-            round.AddSubmission(new Submission(Guid.NewGuid(), player.Id, composition, now));
-            if (EveryoneHasSubmitted(round))
+            case MatchFlow.Chain:
             {
-                EndCreating(now);
-            }
-        }
-        else
-        {
-            var chain = match.Chain!;
-            if (chain.ActivePlayerId != player.Id)
-            {
-                throw new GameRuleException(ErrorCodes.NotYourTurn, "It is not your turn yet.");
+                var chain = match.Chain!;
+                if (chain.ActivePlayerId != player.Id)
+                {
+                    throw new GameRuleException(ErrorCodes.NotYourTurn, "It is not your turn yet.");
+                }
+
+                CheckRules(match.Settings, chain.LatestComposition, composition, chain.StickerPack);
+                if (match.Mode == GameMode.MissingPiece)
+                {
+                    CheckMissingPiece(chain.LatestComposition, composition);
+                }
+
+                Touch(now);
+                chain.AddLink(new ChainLink(Guid.NewGuid(), chain.TurnIndex + 1, player.Id, composition, Skipped: false, now));
+                BeginTurn(chain.TurnIndex + 1, now);
+                break;
             }
 
-            chain.AddLink(new ChainLink(Guid.NewGuid(), chain.TurnIndex + 1, player.Id, composition, Skipped: false, now));
-            BeginTurn(chain.TurnIndex + 1, now);
+            case MatchFlow.Sections:
+            {
+                var game = match.Exquisite!;
+                var creature = game.CreatureFor(player.Id)
+                    ?? throw new GameRuleException(ErrorCodes.NotYourTurn, "You joined after this match started. Wait for the next one!");
+                if (game.HasSubmitted(player.Id))
+                {
+                    throw new GameRuleException(ErrorCodes.AlreadySubmitted, "You have already sent in this part.");
+                }
+
+                CheckRules(match.Settings, Composition.Empty, composition, game.StickerPack);
+                Touch(now);
+                creature.SetPart(new CreaturePart(Guid.NewGuid(), game.Step, player.Id, composition, Skipped: false, now));
+                if (EveryoneHasSubmittedStep(game))
+                {
+                    EndStep(now);
+                }
+
+                break;
+            }
         }
     }
 
@@ -324,6 +366,11 @@ public sealed class GameRoom
         RequirePhase("Voting is not open.", RoomPhase.Voting);
 
         var round = CurrentMatch!.CurrentRound!;
+        if (round.IsSecret)
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "In Secret Prompt you guess the prompts instead of voting.");
+        }
+
         var submission = round.FindSubmission(submissionId)
             ?? throw new GameRuleException(ErrorCodes.UnknownSubmission, "That creation does not exist in this round.");
 
@@ -338,6 +385,45 @@ public sealed class GameRoom
         }
 
         round.AddVote(new Vote(voter.Id, submission.Id, now));
+        Touch(now);
+
+        if (EveryoneHasVoted(round))
+        {
+            EndVoting(now);
+        }
+    }
+
+    /// <summary>Secret Prompt: guess which prompt another player's creation shows.</summary>
+    public void GuessPrompt(Guid guesserId, Guid submissionId, int option, DateTimeOffset now)
+    {
+        var guesser = RequireMember(guesserId);
+        RequirePhase("Guessing is not open.", RoomPhase.Voting);
+
+        var round = CurrentMatch!.CurrentRound!;
+        if (!round.IsSecret)
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "There are no prompts to guess in this mode.");
+        }
+
+        var submission = round.FindSubmission(submissionId)
+            ?? throw new GameRuleException(ErrorCodes.UnknownSubmission, "That creation does not exist in this round.");
+
+        if (submission.AuthorId == guesser.Id)
+        {
+            throw new GameRuleException(ErrorCodes.SelfVote, "You cannot guess your own prompt.");
+        }
+
+        if (option < 0 || option >= round.PromptOptions!.Count)
+        {
+            throw new GameRuleException(ErrorCodes.InvalidGuess, "Pick one of the prompts in the list.");
+        }
+
+        if (round.GuessBy(guesser.Id, submission.Id) is not null)
+        {
+            throw new GameRuleException(ErrorCodes.AlreadyVoted, "You have already guessed this one.");
+        }
+
+        round.AddGuess(new Guess(guesser.Id, submission.Id, option, now));
         Touch(now);
 
         if (EveryoneHasVoted(round))
@@ -377,6 +463,15 @@ public sealed class GameRoom
             return true;
         }
 
+        // Knock-Off: the picture to copy disappears after a short look.
+        if (Phase == RoomPhase.Creating &&
+            CurrentMatch?.CurrentRound is { ReferenceVisibleUntil: { } visibleUntil, IsReferenceHidden: false } round &&
+            now >= visibleUntil)
+        {
+            round.IsReferenceHidden = true;
+            changed = true;
+        }
+
         if (PhaseEndsAt is { } endsAt && now >= endsAt)
         {
             OnPhaseTimerExpired(now);
@@ -390,11 +485,20 @@ public sealed class GameRoom
     {
         switch (Phase)
         {
-            case RoomPhase.Creating when CurrentMatch!.Mode == GameMode.Competitive:
-                EndCreating(now);
-                break;
             case RoomPhase.Creating:
-                TimeOutTurn(now);
+                switch (GameModes.FlowOf(CurrentMatch!.Mode))
+                {
+                    case MatchFlow.Rounds:
+                        EndCreating(now);
+                        break;
+                    case MatchFlow.Chain:
+                        TimeOutTurn(now);
+                        break;
+                    case MatchFlow.Sections:
+                        EndStep(now);
+                        break;
+                }
+
                 break;
             case RoomPhase.Voting:
                 EndVoting(now);
@@ -415,10 +519,93 @@ public sealed class GameRoom
 
     private void BeginRound(int number, DateTimeOffset now)
     {
-        CurrentMatch!.AddRound(new CompetitiveRound(number, _prompts.Next()));
+        var match = CurrentMatch!;
+        var settings = match.Settings;
+        var seconds = settings.CreationSecondsFor(number);
+        var pack = DealStickerPack(settings);
+
+        var round = match.Mode switch
+        {
+            GameMode.CompleteThePicture => SceneRound(number, pack),
+            GameMode.StickerFashion => new CompetitiveRound(number, _prompts.Next(PromptKind.Fashion))
+            {
+                Base = _content.NextModel(),
+                StickerPack = pack,
+            },
+            GameMode.KnockOff => KnockOffRound(number, pack, now.Add(GameTiming.KnockOffPeek(seconds))),
+            GameMode.PosterBattle => new CompetitiveRound(number, _prompts.Next(PromptKind.Poster)) { StickerPack = pack },
+            GameMode.SecretPrompt => SecretRound(number, pack),
+            _ => new CompetitiveRound(number, _prompts.Next()) { StickerPack = pack },
+        };
+
+        match.AddRound(round);
         Phase = RoomPhase.Creating;
-        PhaseEndsAt = now.AddSeconds(CurrentMatch.Settings.CreationSeconds);
+        PhaseEndsAt = now.AddSeconds(seconds);
     }
+
+    private CompetitiveRound SceneRound(int number, IReadOnlyList<string>? pack)
+    {
+        var scene = _content.NextScene();
+        return new CompetitiveRound(number, scene.Prompt) { Base = scene.Base, StickerPack = pack };
+    }
+
+    private CompetitiveRound KnockOffRound(int number, IReadOnlyList<string>? pack, DateTimeOffset visibleUntil)
+    {
+        var reference = _content.NextReference();
+        if (pack is not null)
+        {
+            // The stickers in the picture are always in the pack, or it could not be copied.
+            var needed = reference.Items.Select(i => i.StickerId!).Distinct().ToList();
+            pack = needed.Concat(pack.Except(needed)).Take(Math.Max(pack.Count, needed.Count)).ToList();
+            pack = _content.Shuffle(pack);
+        }
+
+        return new CompetitiveRound(number, "Copy the picture from memory!")
+        {
+            Reference = reference,
+            ReferenceVisibleUntil = visibleUntil,
+            StickerPack = pack,
+        };
+    }
+
+    private CompetitiveRound SecretRound(int number, IReadOnlyList<string>? pack)
+    {
+        var players = _players.Where(p => !p.HasLeft).Select(p => p.Id).ToList();
+        var prompts = DistinctPrompts(PromptKind.General, players.Count + GameTiming.SecretPromptDecoys);
+        var secret = players.Select((id, i) => (id, prompts[i])).ToDictionary(x => x.id, x => x.Item2);
+
+        return new CompetitiveRound(number, "Secret prompts")
+        {
+            SecretPrompts = secret,
+            PromptOptions = _content.Shuffle(prompts),
+            StickerPack = pack,
+        };
+    }
+
+    /// <summary>Different prompts from one deck (a deck can repeat once it has run out).</summary>
+    private List<string> DistinctPrompts(PromptKind kind, int count)
+    {
+        var prompts = new List<string>(count);
+        for (var attempts = 0; prompts.Count < count && attempts < count * 4; attempts++)
+        {
+            var prompt = _prompts.Next(kind);
+            if (!prompts.Contains(prompt, StringComparer.OrdinalIgnoreCase))
+            {
+                prompts.Add(prompt);
+            }
+        }
+
+        // A tiny deck could run dry; number the extras rather than repeat them.
+        for (var i = prompts.Count; i < count; i++)
+        {
+            prompts.Add($"{_prompts.Next(kind)} ({i + 1})");
+        }
+
+        return prompts;
+    }
+
+    private IReadOnlyList<string>? DealStickerPack(RoomSettings settings) =>
+        settings.StickerPackSize > 0 ? _content.StickerPack(settings.StickerPackSize) : null;
 
     private void EndCreating(DateTimeOffset now)
     {
@@ -443,9 +630,13 @@ public sealed class GameRoom
     private void EndVoting(DateTimeOffset now)
     {
         var round = CurrentMatch!.CurrentRound!;
-        var points = ScoreCalculator.CalculateRoundPoints(
-            round.Submissions.Select(s => (s.Id, s.AuthorId)),
-            round.Votes.Select(v => v.SubmissionId));
+        var points = round.IsSecret
+            ? ScoreCalculator.CalculateGuessPoints(
+                round.Submissions.Select(s => (s.Id, s.AuthorId, round.CorrectOptionFor(s))),
+                round.Guesses.Select(g => (g.GuesserId, g.SubmissionId, g.Option)))
+            : ScoreCalculator.CalculateRoundPoints(
+                round.Submissions.Select(s => (s.Id, s.AuthorId)),
+                round.Votes.Select(v => v.SubmissionId));
 
         foreach (var (playerId, awarded) in points)
         {
@@ -495,7 +686,7 @@ public sealed class GameRoom
         // A player can only vote if there is a creation by someone else.
         return present
             .Where(p => round.Submissions.Any(s => s.AuthorId != p.Id))
-            .All(p => round.HasVoted(p.Id));
+            .All(p => round.IsSecret ? round.HasGuessedAll(p.Id) : round.HasVoted(p.Id));
     }
 
     // ---------------------------------------------------------------- telephone flow
@@ -518,8 +709,9 @@ public sealed class GameRoom
         }
 
         chain.TurnIndex = turnIndex;
+        chain.StickerPack = DealStickerPack(CurrentMatch.Settings);
         Phase = RoomPhase.Creating;
-        PhaseEndsAt = now.AddSeconds(CurrentMatch.Settings.CreationSeconds);
+        PhaseEndsAt = now.AddSeconds(CurrentMatch.Settings.CreationSecondsFor(chain.Lap));
     }
 
     private void TimeOutTurn(DateTimeOffset now)
@@ -545,7 +737,22 @@ public sealed class GameRoom
 
     private void RevealNext(DateTimeOffset now)
     {
-        var chain = CurrentMatch!.Chain!;
+        if (CurrentMatch!.Exquisite is { } game)
+        {
+            if (game.RevealedCount < game.Creatures.Count)
+            {
+                game.RevealedCount++;
+                PhaseEndsAt = now.Add(GameTiming.CreatureRevealStep);
+            }
+            else
+            {
+                FinishMatch(now);
+            }
+
+            return;
+        }
+
+        var chain = CurrentMatch.Chain!;
         if (chain.RevealedCount < chain.Links.Count)
         {
             chain.RevealedCount++;
@@ -557,6 +764,108 @@ public sealed class GameRoom
         }
     }
 
+    // ---------------------------------------------------------------- exquisite stickers flow
+
+    private void BeginStep(int step, DateTimeOffset now)
+    {
+        var game = CurrentMatch!.Exquisite!;
+        game.Step = step;
+        game.StickerPack = DealStickerPack(CurrentMatch.Settings);
+        Phase = RoomPhase.Creating;
+        PhaseEndsAt = now.AddSeconds(CurrentMatch.Settings.CreationSecondsFor(step + 1));
+    }
+
+    private void EndStep(DateTimeOffset now)
+    {
+        var game = CurrentMatch!.Exquisite!;
+
+        // Parts nobody made stay empty, so the creature has a gap there.
+        foreach (var playerId in game.Players)
+        {
+            if (game.CreatureFor(playerId) is { } creature && creature.Parts[game.Step] is null)
+            {
+                creature.SetPart(new CreaturePart(Guid.NewGuid(), game.Step, playerId, Composition.Empty, Skipped: true, now));
+            }
+        }
+
+        if (game.Step + 1 < game.TotalSteps)
+        {
+            BeginStep(game.Step + 1, now);
+            return;
+        }
+
+        game.RevealedCount = 1;
+        Phase = RoomPhase.ChainReveal;
+        PhaseEndsAt = now.Add(GameTiming.CreatureRevealStep);
+    }
+
+    private bool EveryoneHasSubmittedStep(ExquisiteGame game)
+    {
+        var present = PresentPlayers.Where(p => game.Players.Contains(p.Id)).ToList();
+        return present.Count > 0 && present.TrueForAll(p => game.HasSubmitted(p.Id));
+    }
+
+    // ---------------------------------------------------------------- rules for what players make
+
+    /// <summary>
+    /// Checks the host's sticker rules. Only what the player added counts: a picture they continue
+    /// may already hold things today's rules would not allow.
+    /// </summary>
+    private static void CheckRules(RoomSettings settings, Composition previous, Composition composition, IReadOnlyList<string>? pack)
+    {
+        var added = NewItems(previous, composition);
+
+        if (!settings.AllowCustomStickers && added.Any(item => CustomImage.TryParseStickerId(item.StickerId, out _)))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "The host has turned off custom stickers in this room.");
+        }
+
+        if (!settings.AllowText && added.Any(item => item.Kind == CompositionItemKind.Text))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "The host has turned off text in this room.");
+        }
+
+        if (pack is not null && added.Any(item => item.Kind == CompositionItemKind.Sticker && !pack.Contains(item.StickerId!)))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "Only the stickers in this round's pack can be used.");
+        }
+
+        var stickers = added.Count(item => item.Kind == CompositionItemKind.Sticker);
+        if (settings.MaxStickers > 0 && stickers > settings.MaxStickers)
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, $"You can add at most {settings.MaxStickers} stickers.");
+        }
+    }
+
+    /// <summary>Missing Piece: every turn takes at least one thing away and adds at least two new ones.</summary>
+    private static void CheckMissingPiece(Composition previous, Composition composition)
+    {
+        if (previous.IsEmpty)
+        {
+            return;
+        }
+
+        var kept = composition.Items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        var removed = previous.Items.Count(i => !kept.Contains(i.Id));
+        var added = NewItems(previous, composition).Count;
+        if (removed < GameTiming.MissingPieceRemove || added < GameTiming.MissingPieceAdd)
+        {
+            throw new GameRuleException(
+                ErrorCodes.InvalidComposition,
+                $"Missing Piece: take away at least {GameTiming.MissingPieceRemove} thing and add at least {GameTiming.MissingPieceAdd} new ones.");
+        }
+    }
+
+    /// <summary>Items that were not in the previous picture (the same id with the same sticker or text).</summary>
+    private static List<CompositionItem> NewItems(Composition previous, Composition composition)
+    {
+        var before = previous.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
+        return composition.Items
+            .Where(i => !before.TryGetValue(i.Id, out var old) ||
+                        old.Kind != i.Kind || old.StickerId != i.StickerId || old.Text != i.Text)
+            .ToList();
+    }
+
     // ---------------------------------------------------------------- end of match
 
     private void FinishMatch(DateTimeOffset now)
@@ -566,6 +875,11 @@ public sealed class GameRoom
         if (match.Chain is { } chain)
         {
             chain.RevealedCount = chain.Links.Count;
+        }
+
+        if (match.Exquisite is { } game)
+        {
+            game.RevealedCount = game.Creatures.Count;
         }
 
         Phase = RoomPhase.MatchOver;
@@ -582,7 +896,17 @@ public sealed class GameRoom
         List<CompletedSubmission> submissions;
         List<Vote> votes;
 
-        if (match.Chain is { } chain)
+        if (match.Exquisite is { } game)
+        {
+            rounds = game.Creatures.Select(c => new CompletedRound(c.Number, c.Theme)).ToList();
+            submissions = game.Creatures
+                .SelectMany(c => c.Parts.OfType<CreaturePart>()
+                    .Where(p => !p.Skipped)
+                    .Select(p => new CompletedSubmission(p.Id, c.Number, p.PlayerId, p.Composition, p.CreatedAt)))
+                .ToList();
+            votes = [];
+        }
+        else if (match.Chain is { } chain)
         {
             rounds = [new CompletedRound(1, chain.Prompt)];
             submissions = chain.Links
@@ -594,13 +918,19 @@ public sealed class GameRoom
         else
         {
             rounds = match.Rounds.Select(r => new CompletedRound(r.Number, r.Prompt)).ToList();
+            // The saved pictures include any locked starting stickers, so they look as they did in the game.
             submissions = match.Rounds
-                .SelectMany(r => r.Submissions.Select(s => new CompletedSubmission(s.Id, r.Number, s.AuthorId, s.Composition, s.SubmittedAt)))
+                .SelectMany(r => r.Submissions.Select(s => new CompletedSubmission(s.Id, r.Number, s.AuthorId, r.Display(s.Composition), s.SubmittedAt)))
                 .ToList();
             votes = match.Rounds.SelectMany(r => r.Votes).ToList();
         }
 
-        var roundCount = match.Chain is null ? match.Rounds.Count : match.Settings.Rounds;
+        var roundCount = GameModes.FlowOf(match.Mode) switch
+        {
+            MatchFlow.Rounds => match.Rounds.Count,
+            MatchFlow.Sections => 1,
+            _ => match.Settings.Rounds,
+        };
         return new CompletedMatch(match.Id, Id, Code, match.Mode, roundCount, match.StartedAt, endedAt, rounds, submissions, votes, GetStandings());
     }
 
@@ -616,8 +946,11 @@ public sealed class GameRoom
 
         switch (Phase)
         {
-            case RoomPhase.Creating when match.Mode == GameMode.Competitive && EveryoneHasSubmitted(match.CurrentRound!):
+            case RoomPhase.Creating when GameModes.FlowOf(match.Mode) == MatchFlow.Rounds && EveryoneHasSubmitted(match.CurrentRound!):
                 EndCreating(now);
+                break;
+            case RoomPhase.Creating when match.Exquisite is { } game && EveryoneHasSubmittedStep(game):
+                EndStep(now);
                 break;
             case RoomPhase.Creating when match.Chain is { } chain && FindPlayer(chain.ActivePlayerId) is { HasLeft: true }:
                 TimeOutTurn(now);

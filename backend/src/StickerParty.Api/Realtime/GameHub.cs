@@ -69,6 +69,12 @@ public sealed class GameHub(RoomService rooms, ICustomStickerStore customSticker
         return rooms.ActAsync(userId, (room, now) => room.CastVote(userId, submissionId, now));
     }
 
+    public Task GuessPrompt(Guid submissionId, int option)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.GuessPrompt(userId, submissionId, option, now));
+    }
+
     public Task Advance()
     {
         var userId = UserId;

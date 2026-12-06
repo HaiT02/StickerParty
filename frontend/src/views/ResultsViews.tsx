@@ -3,9 +3,18 @@ import { CompositionView } from '../components/CompositionView';
 import { Countdown } from '../components/Countdown';
 import type { GameActions } from '../hooks/useGameSession';
 import type { CompetitiveState, Player, RoomState, Standing, Submission } from '../lib/types';
+import { CreatureGallery } from './ExquisiteViews';
 import { ChainStrip } from './TelephoneViews';
+import { ReferenceCard } from './VotingView';
 
-function SubmissionCard({ submission, highlight = false }: { submission: Submission; highlight?: boolean }) {
+interface SubmissionCardProps {
+  submission: Submission;
+  highlight?: boolean;
+  /** Secret Prompt: show the real prompt and right guesses instead of votes. */
+  secret?: boolean;
+}
+
+function SubmissionCard({ submission, highlight = false, secret = false }: SubmissionCardProps) {
   const votes = submission.votes ?? 0;
   return (
     <li className={`gallery__item card ${highlight ? 'gallery__item--winner' : ''}`}>
@@ -15,14 +24,13 @@ function SubmissionCard({ submission, highlight = false }: { submission: Submiss
         </span>
       )}
       <CompositionView composition={submission.composition} />
+      {secret && submission.prompt && <p className="gallery__prompt">“{submission.prompt}”</p>}
       <div className="gallery__footer">
         <span className="gallery__author">
           {submission.authorNickname}
           {submission.isYours && <span className="muted"> (you)</span>}
         </span>
-        <span>
-          {votes} {votes === 1 ? 'vote' : 'votes'}
-        </span>
+        <span>{secret ? `${votes} guessed right` : `${votes} ${votes === 1 ? 'vote' : 'votes'}`}</span>
         {submission.points !== null && <span className="points">+{submission.points}</span>}
       </div>
     </li>
@@ -77,6 +85,7 @@ export function RoundResultsView({ room, game, actions }: RoundResultsViewProps)
   const isHost = room.hostId === room.youId;
   const lastRound = game.roundNumber >= game.totalRounds;
   const topVotes = Math.max(0, ...game.submissions.map((s) => s.votes ?? 0));
+  const secret = room.matchMode === 'secretPrompt';
 
   return (
     <div className="phase">
@@ -85,7 +94,13 @@ export function RoundResultsView({ room, game, actions }: RoundResultsViewProps)
           <p className="prompt-banner__kicker">
             Results for round {game.roundNumber} of {game.totalRounds}
           </p>
-          <p className="prompt-banner__prompt">“{game.prompt}”</p>
+          <p className="prompt-banner__prompt">
+            {secret
+              ? 'Who guessed what?'
+              : room.matchMode === 'knockOff'
+                ? 'The best copies'
+                : `“${game.prompt}”`}
+          </p>
         </div>
         <Countdown
           endsAt={room.phaseEndsAt}
@@ -95,12 +110,19 @@ export function RoundResultsView({ room, game, actions }: RoundResultsViewProps)
         />
       </div>
 
+      {game.reference && <ReferenceCard composition={game.reference} />}
+
       {game.submissions.length === 0 ? (
         <p className="card">Nobody submitted anything this round. Blank pages all around!</p>
       ) : (
         <ul className="gallery">
           {game.submissions.map((s) => (
-            <SubmissionCard key={s.id} submission={s} highlight={topVotes > 0 && s.votes === topVotes} />
+            <SubmissionCard
+              key={s.id}
+              submission={s}
+              highlight={topVotes > 0 && s.votes === topVotes}
+              secret={secret}
+            />
           ))}
         </ul>
       )}
@@ -134,12 +156,19 @@ interface MatchOverViewProps {
 export function MatchOverView({ room, actions }: MatchOverViewProps) {
   const isHost = room.hostId === room.youId;
   const telephone = room.telephone;
+  const exquisite = room.exquisite;
   const standings = room.standings ?? [];
   const winners = standings.filter((s) => s.placement === 1);
+  const secret = room.matchMode === 'secretPrompt';
 
   return (
     <div className="phase">
-      {telephone ? (
+      {exquisite ? (
+        <>
+          <p className="phase__hint">Meet the creatures you made together:</p>
+          <CreatureGallery creatures={exquisite.revealedCreatures} />
+        </>
+      ) : telephone ? (
         <>
           <p className="phase__hint">
             The story started with <strong>“{telephone.prompt}”</strong>. Here is how it turned out:
@@ -181,7 +210,9 @@ export function MatchOverView({ room, actions }: MatchOverViewProps) {
                     <div className="gallery__footer">
                       <span className="gallery__author">{h.submission.authorNickname}</span>
                       <span>
-                        {h.submission.votes ?? 0} {h.submission.votes === 1 ? 'vote' : 'votes'}
+                        {secret
+                          ? `${h.submission.votes ?? 0} guessed right`
+                          : `${h.submission.votes ?? 0} ${h.submission.votes === 1 ? 'vote' : 'votes'}`}
                       </span>
                     </div>
                   </li>

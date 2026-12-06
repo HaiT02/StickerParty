@@ -42,17 +42,30 @@ message is safe to show to the player.
 | ------------------------------- | ------------ | ----------------------- |
 | `JoinRoom(code)` → `RoomState`  | room member  | any time (also used to resume after a reload) |
 | `LeaveRoom()`                   | member       | any time                |
-| `UpdateSettings(settings)`      | host         | lobby                   |
+| `UpdateSettings(settings)`      | host         | lobby (see settings below) |
 | `StartMatch()`                  | host         | lobby, at least 2 players present |
-| `SubmitComposition(composition)`| player       | creating (Telephone: only on your turn) |
-| `CastVote(submissionId)`        | player       | voting; not your own submission, once per round |
+| `SubmitComposition(composition)`| player       | creating (chain modes: only on your turn; Exquisite Stickers: once per part) |
+| `CastVote(submissionId)`        | player       | voting; not your own submission, once per round; not in Secret Prompt |
+| `GuessPrompt(submissionId, option)` | player   | Secret Prompt voting phase: index into `promptOptions`; not your own, once per creation |
 | `Advance()`                     | host         | skip the rest of the current timer |
 | `ReturnToLobby()`               | host         | match over (rematch)    |
 
 Server → client event: **`roomState`** – a full snapshot for *that* player. It includes `serverNow` and
 `phaseEndsAt` so the client can show an accurate countdown, and it only contains what the player may see: during
 voting, submissions are anonymous (`authorId` is `null`, `isYours` marks your own); in Telephone, the prompt is only
-sent to the first contributor and during the reveal.
+sent to the first contributor and during the reveal. Mode-specific parts of the snapshot: `competitive.base` (the
+locked scene or character), `competitive.reference` and `referenceVisibleUntil` (Knock-Off; the reference is left out
+once the peek is over and comes back when voting), `competitive.stickerPack`, `competitive.promptOptions` (Secret
+Prompt, from voting on; each player's own `prompt` is on their submission), and `exquisite` (the current section,
+your creature's part above and, during the reveal, the finished creatures). `matchMode` is the mode of the running
+match.
+
+**Settings** (`RoomSettingsDto`): `mode` (`competitive`, `completeThePicture`, `stickerFashion`, `knockOff`,
+`posterBattle`, `secretPrompt`, `exquisiteStickers`, `telephone`, `missingPiece`), `rounds` 1–10, `creationSeconds`
+30–300, `votingSeconds` 15–120, `maxPlayers` 2–12, `allowCustomStickers`, `allowText`, `maxStickers` (0 = no limit,
+otherwise up to 40; Missing Piece needs at least 2), `stickerPackSize` (0 = whole library, otherwise 4–30) and
+`fasterEachRound` (20 % less creation time per round or lap, never under 20 s). The rules are checked on the server
+when a creation is handed in; only newly added items count, so locked layers and earlier turns never break them.
 
 ## Error codes
 
@@ -70,12 +83,13 @@ sent to the first contributor and during the reveal.
 | `invalid_avatar`      | 400  | Not one of the characters from `/api/avatars`   |
 | `invalid_room_code`   | 400  | Not 5 characters from the room-code alphabet    |
 | `invalid_settings`    | 400  | A setting is outside its allowed range          |
-| `invalid_composition` | 400  | Empty or malformed creation                     |
+| `invalid_composition` | 400  | Empty or malformed creation, or it breaks a room rule (text, own stickers, pack, sticker cap, Missing Piece) |
 | `not_enough_players`  | 400  | Fewer than 2 present players                    |
 | `not_in_room`         | 400  | Caller is not a member of the room              |
 | `not_your_turn`       | 400  | Telephone: another player is creating           |
 | `unknown_submission`  | 400  | Vote for a submission that does not exist       |
-| `self_vote`           | 400  | Vote for your own creation                      |
+| `self_vote`           | 400  | Vote for (or guess) your own creation           |
+| `invalid_guess`       | 400  | Not a Secret Prompt round, or the option does not exist |
 | `not_host`            | 403  | Host-only action                                |
 | `room_not_found`      | 404  | No such room (or it was cleaned up)             |
 | `room_full`           | 409  | Room has reached max players                    |

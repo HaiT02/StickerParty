@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PlayerList } from '../components/PlayerList';
-import type { CompetitiveState, Player, RoomState } from '../lib/types';
+import { missingPieceProblem } from '../lib/composition';
+import type { CompetitiveState, ExquisiteState, Player, RoomState } from '../lib/types';
+import { CreatureGallery } from './ExquisiteViews';
 import { VotingView } from './VotingView';
 
 vi.mock('../hooks/useStickers', () => ({
@@ -68,6 +70,10 @@ function votingRoom(yourVote: string | null = null): { room: RoomState; game: Co
       votingSeconds: 30,
       maxPlayers: 8,
       allowCustomStickers: true,
+      allowText: true,
+      maxStickers: 0,
+      stickerPackSize: 0,
+      fasterEachRound: false,
     },
     phase: 'voting',
     serverNow: new Date().toISOString(),
@@ -130,5 +136,103 @@ describe('VotingView', () => {
     expect(chosen).toHaveAttribute('aria-pressed', 'true');
     expect(chosen).toBeDisabled();
     expect(screen.getByText(/Vote cast/)).toBeInTheDocument();
+  });
+});
+
+describe('Secret Prompt', () => {
+  function guessingRoom() {
+    const { room, game } = votingRoom();
+    const secret: CompetitiveState = {
+      ...game,
+      promptOptions: ['A haunted coffee shop', 'The tiniest disaster', 'Summer in one picture'],
+      submissions: game.submissions.map((s) => (s.isYours ? { ...s, prompt: 'The tiniest disaster' } : s)),
+    };
+    return { room: { ...room, matchMode: 'secretPrompt' as const, competitive: secret }, game: secret };
+  }
+
+  it('asks for a guess instead of a vote and shows your own prompt', async () => {
+    const { room, game } = guessingRoom();
+    const guess = vi.fn().mockResolvedValue(undefined);
+    const vote = vi.fn();
+    render(<VotingView room={room} game={game} actions={{ vote, guess }} />);
+
+    expect(screen.queryByRole('button', { name: /vote for/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Yours: “The tiniest disaster”/)).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const guessButton = screen.getByRole('button', { name: 'Guess' });
+    expect(guessButton).toBeDisabled();
+    await user.selectOptions(
+      screen.getByLabelText('Guess the prompt for creation #2'),
+      'Summer in one picture',
+    );
+    await user.click(guessButton);
+
+    expect(guess).toHaveBeenCalledWith('s2', 2);
+    expect(vote).not.toHaveBeenCalled();
+  });
+
+  it('shows a guess once it is locked in', () => {
+    const { room, game } = guessingRoom();
+    const locked = {
+      ...game,
+      submissions: game.submissions.map((s) => (s.isYours ? s : { ...s, yourGuess: 0 })),
+    };
+    render(<VotingView room={room} game={locked} actions={{ vote: vi.fn(), guess: vi.fn() }} />);
+
+    expect(screen.getByText(/Your guess: “A haunted coffee shop”/)).toBeInTheDocument();
+    expect(screen.getByText(/All guessed/)).toBeInTheDocument();
+  });
+});
+
+describe('Knock-Off', () => {
+  it('shows the original next to the copies when voting', () => {
+    const { room, game } = votingRoom();
+    render(
+      <VotingView
+        room={{ ...room, matchMode: 'knockOff' }}
+        game={{ ...game, reference: drawing }}
+        actions={{ vote: vi.fn() }}
+      />,
+    );
+
+    expect(screen.getByText('Vote for the closest copy')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'The original picture' })).toBeInTheDocument();
+  });
+});
+
+describe('Missing Piece', () => {
+  const item = (id: string) => ({ ...drawing.items[0]!, id });
+
+  it('needs one thing taken away and two added before passing on', () => {
+    const starting = [item('a'), item('b')];
+
+    expect(missingPieceProblem([item('a'), item('b'), item('c'), item('d')], starting)).toMatch(/Take away/);
+    expect(missingPieceProblem([item('a'), item('c')], starting)).toMatch(/\(1\/2\)/);
+    expect(missingPieceProblem([item('a'), item('c'), item('d')], starting)).toBeNull();
+    // The first turn starts from nothing, so anything goes.
+    expect(missingPieceProblem([item('a')], [])).toBeNull();
+  });
+});
+
+describe('Exquisite Stickers', () => {
+  it("stacks each creature's parts and credits who made them", () => {
+    const creatures: ExquisiteState['revealedCreatures'] = [
+      {
+        number: 1,
+        theme: 'A pet from outer space',
+        parts: [
+          { section: 'head', playerId: 'a', nickname: 'Alex', composition: drawing, skipped: false },
+          { section: 'body', playerId: 'b', nickname: 'Sam', composition: { items: [] }, skipped: true },
+          { section: 'legs', playerId: 'c', nickname: 'Jamie', composition: drawing, skipped: false },
+        ],
+      },
+    ];
+    render(<CreatureGallery creatures={creatures} />);
+
+    expect(screen.getByText('“A pet from outer space”')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'The head, by Alex' })).toBeInTheDocument();
+    expect(screen.getByText(/No body in time/)).toBeInTheDocument();
+    expect(screen.getByText('Head: Alex · Body: Sam · Legs: Jamie')).toBeInTheDocument();
   });
 });

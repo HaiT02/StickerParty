@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { GameActions } from '../hooks/useGameSession';
 import { useGameSounds } from '../hooks/useSound';
+import { MODE_INFO } from '../lib/presets';
 import type { RoomState } from '../lib/types';
 import { CreatingView } from './CreatingView';
+import { CreatureRevealView, ExquisiteTurnView } from './ExquisiteViews';
 import { LobbyView } from './LobbyView';
 import { MatchOverView, RoundResultsView } from './ResultsViews';
 import { ChainRevealView, TelephoneTurnView, TelephoneWaitingView } from './TelephoneViews';
@@ -11,13 +13,17 @@ import { VotingView } from './VotingView';
 function phaseTitle(room: RoomState): string {
   const c = room.competitive;
   const t = room.telephone;
+  const e = room.exquisite;
+  const mode = room.matchMode ? MODE_INFO[room.matchMode].name : 'Sticker Telephone';
   switch (room.phase) {
     case 'lobby':
       return 'Lobby';
     case 'creating':
-      if (t) return t.isYourTurn ? 'Your turn!' : 'Sticker Telephone';
+      if (e) return `Part ${e.step} of ${e.totalSteps}: ${e.section ?? 'create'}!`;
+      if (t) return t.isYourTurn ? 'Your turn!' : mode;
       return c ? `Round ${c.roundNumber} of ${c.totalRounds}: create!` : 'Create!';
     case 'voting':
+      if (room.matchMode === 'secretPrompt') return c ? `Round ${c.roundNumber}: guess!` : 'Guess!';
       return c ? `Round ${c.roundNumber}: vote!` : 'Vote!';
     case 'roundResults':
       return 'Round results';
@@ -32,7 +38,7 @@ function phaseTitle(room: RoomState): string {
 export function GameScreen({ room, actions }: { room: RoomState; actions: GameActions }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const title = phaseTitle(room);
-  const phaseKey = `${room.phase}-${room.competitive?.roundNumber ?? 0}-${room.telephone?.turnNumber ?? 0}`;
+  const phaseKey = `${room.phase}-${room.competitive?.roundNumber ?? 0}-${room.telephone?.turnNumber ?? 0}-${room.exquisite?.step ?? 0}`;
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -51,12 +57,15 @@ export function GameScreen({ room, actions }: { room: RoomState; actions: GameAc
 }
 
 function renderPhase(room: RoomState, actions: GameActions) {
-  const { competitive, telephone } = room;
+  const { competitive, telephone, exquisite } = room;
 
   switch (room.phase) {
     case 'lobby':
       return <LobbyView room={room} actions={actions} />;
     case 'creating':
+      if (exquisite) {
+        return <ExquisiteTurnView key={exquisite.step} room={room} game={exquisite} actions={actions} />;
+      }
       if (telephone) {
         return telephone.isYourTurn ? (
           <TelephoneTurnView key={telephone.turnNumber} room={room} chain={telephone} actions={actions} />
@@ -74,6 +83,7 @@ function renderPhase(room: RoomState, actions: GameActions) {
     case 'roundResults':
       return competitive && <RoundResultsView room={room} game={competitive} actions={actions} />;
     case 'chainReveal':
+      if (exquisite) return <CreatureRevealView room={room} game={exquisite} actions={actions} />;
       return telephone && <ChainRevealView room={room} chain={telephone} actions={actions} />;
     case 'matchOver':
       return <MatchOverView room={room} actions={actions} />;

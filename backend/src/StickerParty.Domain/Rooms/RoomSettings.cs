@@ -1,14 +1,28 @@
+using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Stickers;
+
 namespace StickerParty.Domain.Rooms;
 
-public enum GameMode
-{
-    Competitive,
-    Telephone,
-}
-
 /// <summary>Host-controlled match settings. Locked while a match is running.</summary>
-/// <param name="AllowCustomStickers">Whether players may use pictures they uploaded themselves.</param>
-public sealed record RoomSettings(GameMode Mode, int Rounds, int CreationSeconds, int VotingSeconds, int MaxPlayers, bool AllowCustomStickers = true)
+/// <param name="AllowCustomStickers">Whether players may use pictures and GIFs they uploaded themselves.</param>
+/// <param name="AllowText">Whether players may add text to their pictures.</param>
+/// <param name="MaxStickers">Most stickers a player may add per picture, or 0 for no limit.</param>
+/// <param name="StickerPackSize">
+/// When above 0, every round (or turn) deals everyone the same random pack of this many built-in
+/// stickers, and only those can be used.
+/// </param>
+/// <param name="FasterEachRound">Each round (or lap) gets less time than the one before.</param>
+public sealed record RoomSettings(
+    GameMode Mode,
+    int Rounds,
+    int CreationSeconds,
+    int VotingSeconds,
+    int MaxPlayers,
+    bool AllowCustomStickers = true,
+    bool AllowText = true,
+    int MaxStickers = 0,
+    int StickerPackSize = 0,
+    bool FasterEachRound = false)
 {
     public const int MinRounds = 1;
     public const int MaxRounds = 10;
@@ -18,6 +32,14 @@ public sealed record RoomSettings(GameMode Mode, int Rounds, int CreationSeconds
     public const int MaxVotingSeconds = 120;
     public const int MinPlayers = 2;
     public const int MaxPlayersLimit = 12;
+    public const int MinStickerPackSize = 4;
+    public const int MaxStickerPackSize = 30;
+
+    /// <summary>The shortest a round gets when it speeds up.</summary>
+    public const int MinFasterSeconds = 20;
+
+    /// <summary>How much of the previous round's time the next round gets when it speeds up.</summary>
+    public const double FasterFactor = 0.8;
 
     public static RoomSettings Default { get; } = new(GameMode.Competitive, Rounds: 3, CreationSeconds: 90, VotingSeconds: 30, MaxPlayers: 8);
 
@@ -50,7 +72,34 @@ public sealed record RoomSettings(GameMode Mode, int Rounds, int CreationSeconds
             errors.Add($"Max players must be between {MinPlayers} and {MaxPlayersLimit}.");
         }
 
+        if (MaxStickers is < 0 or > Composition.MaxItems)
+        {
+            errors.Add($"The sticker limit must be between 1 and {Composition.MaxItems}, or 0 for no limit.");
+        }
+
+        if (StickerPackSize != 0 && (StickerPackSize < MinStickerPackSize || StickerPackSize > Math.Min(MaxStickerPackSize, StickerCatalog.BuiltIn.Count)))
+        {
+            errors.Add($"A sticker pack must have between {MinStickerPackSize} and {MaxStickerPackSize} stickers, or 0 for all stickers.");
+        }
+
+        if (Mode == GameMode.MissingPiece && MaxStickers is > 0 and < GameTiming.MissingPieceAdd)
+        {
+            errors.Add($"Missing Piece needs a sticker limit of at least {GameTiming.MissingPieceAdd}.");
+        }
+
         return errors;
+    }
+
+    /// <summary>Creation time for a round or lap (1-based), shorter each time when <see cref="FasterEachRound"/> is on.</summary>
+    public int CreationSecondsFor(int roundNumber)
+    {
+        if (!FasterEachRound || roundNumber <= 1)
+        {
+            return CreationSeconds;
+        }
+
+        var seconds = CreationSeconds * Math.Pow(FasterFactor, roundNumber - 1);
+        return Math.Max(Math.Min(MinFasterSeconds, CreationSeconds), (int)Math.Round(seconds));
     }
 
     internal void EnsureValid()

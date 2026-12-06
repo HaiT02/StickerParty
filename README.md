@@ -2,8 +2,8 @@
 
 A browser-based multiplayer party game. Friends join a private room, get a prompt and race the clock to build a
 sticker collage. Everyone votes anonymously for their favourite (no voting for yourself), points are awarded and
-the best sticker artist wins. A second, collaborative mode — **Sticker Telephone** — passes one canvas around the
-group, where each player only sees the previous player's work and not the original prompt.
+the best sticker artist wins. Nine game modes change what you make and how it is judged — from finishing a
+half-made scene or copying a picture from memory to building one creature together without seeing the other parts.
 
 Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and PostgreSQL.
 
@@ -16,8 +16,25 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 - **Keeping it friendly** – nicknames and user names go through a word filter, and the host can turn off players'
   own pictures for the room.
 - **Private rooms** – 5-character room codes (no ambiguous `0/O/1/I`) and invite links (`/join/K7QXM`).
-- **Host settings** – one-click presets (Classic, Quick round, Speed run, Masterpiece, Telephone, Long distance) or
-  custom settings: game mode, rounds (1–10), creation time (30–300 s), voting time (15–120 s), room size (2–12).
+- **Game modes** – the host picks a card on the scrollable Game mode tab, then fine-tunes it under Custom settings,
+  which only shows the settings that matter for that mode:
+
+  | Mode | How it works | Judged by |
+  | --- | --- | --- |
+  | Competitive (Classic, Speed run, Masterpiece, Limited Edition) | Same prompt for everyone | Votes |
+  | Complete the Picture | Everyone finishes the same half-made scene (a locked layer) | Votes |
+  | Sticker Fashion | Dress up the same character for a theme | Votes |
+  | Knock-Off | See a picture for a few seconds, then copy it from memory | Votes, next to the original |
+  | Poster Battle | Movie posters, game covers and ads | Votes |
+  | Secret Prompt | Everyone gets a different secret prompt | Guesses: 100 per right guess, 50 to the author per right guess |
+  | Exquisite Stickers | Head, body and legs of a creature, made by different players who only see a strip of the part above | Reveal |
+  | Sticker Telephone | Take turns adding to one shared picture without the original prompt | Reveal |
+  | Missing Piece | Pass a picture around; each turn take one thing away and add two | Reveal |
+
+- **Host settings** – rounds (1–10) or laps, creation time (30–300 s), voting or guessing time (15–120 s), room size
+  (2–12), and rules inspired by party drawing games' custom settings: *less time each round* (20 % less per round,
+  never under 20 s), *stickers per picture* (a cap), *sticker pack* (each round deals a random pack of 6–15 stickers),
+  *allow text* and *allow players' own stickers and GIFs*. The server checks every rule when a picture is handed in.
 - **Real-time lobby** – players with their characters, free seats, host badge and connection status update live over
   SignalR. Invite with a link, the native share sheet on phones, or a QR code.
 - **Sticker editor** – add, move, resize, rotate, layer, delete and undo; text stickers with colours; full keyboard
@@ -30,7 +47,8 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   recent matches stored in the database.
 - **Disconnect handling** – reconnecting resumes the game; the host role passes on if the host is gone for 20 s;
   abandoned rooms are cleaned up.
-- **Sticker Telephone** (stretch goal) – turn-based chain with a reveal at the end that shows how the prompt drifted.
+- **Reveals** – chain modes end with a step-by-step reveal of how the picture drifted; Exquisite Stickers stacks
+  each creature's parts and credits who made them.
 - **Sound effects** – short jingles for joining, round start, the last seconds, voting, the reveal and the
   winner, synthesised with the Web Audio API (no audio files). A speaker button turns them off and the choice is
   remembered.
@@ -189,7 +207,9 @@ refuses to start without a valid signing key outside Development.
   with attribution).
 - Animated stickers through the GIPHY or KLIPY APIs via a server-side proxy that keeps the API key secret.
 - Automatic image moderation (for example Azure AI Content Safety) and letting the host remove a player.
-- Spectator mode and more Telephone variants.
+- Spectator mode.
+- More game modes from the idea list that are not built yet: Story Mode (a story told picture by picture),
+  Versus (head-to-head duels) and Community Challenge (a shared weekly prompt across rooms).
 
 ## License
 
