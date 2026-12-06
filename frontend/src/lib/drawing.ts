@@ -11,38 +11,91 @@ const MIN_POINT_GAP = 2;
 /** How far a simplified line may stray from what was drawn, in canvas units. */
 const SIMPLIFY_TOLERANCE = 1.2;
 
-export const PEN_COLORS = [
-  { name: 'Ink', value: '#2B2B2B' },
-  { name: 'White', value: '#FFFFFF' },
-  { name: 'Grey', value: '#8A8A8A' },
-  { name: 'Red', value: '#D63A2F' },
-  { name: 'Orange', value: '#F08A24' },
-  { name: 'Yellow', value: '#F7CB2D' },
-  { name: 'Green', value: '#3A9B5A' },
-  { name: 'Blue', value: '#2F6FD6' },
-  { name: 'Purple', value: '#7B4DB8' },
-  { name: 'Pink', value: '#EE7DB5' },
-  { name: 'Brown', value: '#8B5A34' },
-] as const;
-
-export const PEN_SIZES = [
-  { name: 'Thin', value: 6 },
-  { name: 'Medium', value: 14 },
-  { name: 'Thick', value: 28 },
-  { name: 'Huge', value: 52 },
-] as const;
+/**
+ * The colour slider: its first stretch is grey (no colour), the rest goes once round the colour wheel.
+ * With the shade slider (black → the colour → white) that reaches every colour, black, white and greys.
+ */
+export const GREY_STRETCH = 24;
+export const COLOR_SLIDER_MAX = GREY_STRETCH + 359;
+export const PEN_SIZE_MIN = 2;
+export const PEN_SIZE_MAX = 60;
 
 export interface PenSettings {
-  color: string;
+  /** Position on the colour slider, 0–COLOR_SLIDER_MAX. */
+  hue: number;
+  /** 0 is black, 50 the full colour, 100 white. */
+  shade: number;
+  /** Line width in canvas units. */
   size: number;
   erase: boolean;
 }
 
-export const DEFAULT_PEN: PenSettings = {
-  color: PEN_COLORS[0].value,
-  size: PEN_SIZES[1].value,
-  erase: false,
-};
+/** Starts as an almost-black ink pen of medium size. */
+export const DEFAULT_PEN: PenSettings = { hue: 0, shade: 17, size: 14, erase: false };
+
+const isGrey = (hue: number) => hue < GREY_STRETCH;
+const degrees = (hue: number) => Math.min(359, Math.max(0, hue - GREY_STRETCH));
+
+/** `#RRGGBB` for a hue (degrees), saturation and lightness (0–1). */
+export function hslToHex(hue: number, saturation: number, lightness: number): string {
+  const a = saturation * Math.min(lightness, 1 - lightness);
+  const channel = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    const value = lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(value * 255)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`.toUpperCase();
+}
+
+/** The ink colour the sliders stand for. */
+export function penColor({ hue, shade }: Pick<PenSettings, 'hue' | 'shade'>): string {
+  return hslToHex(degrees(hue), isGrey(hue) ? 0 : 1, Math.min(100, Math.max(0, shade)) / 100);
+}
+
+/** The colour at full strength (shade 50), for the shade slider's middle. */
+export function fullColor(hue: number): string {
+  return penColor({ hue, shade: 50 });
+}
+
+const HUE_NAMES: Array<[number, string]> = [
+  [16, 'red'],
+  [38, 'orange'],
+  [64, 'yellow'],
+  [95, 'lime'],
+  [150, 'green'],
+  [178, 'teal'],
+  [200, 'sky blue'],
+  [245, 'blue'],
+  [272, 'indigo'],
+  [298, 'purple'],
+  [335, 'pink'],
+  [360, 'red'],
+];
+
+/** A colour name for screen readers, such as "Dark blue" or "Light grey". */
+export function colorName({ hue, shade }: Pick<PenSettings, 'hue' | 'shade'>): string {
+  if (shade <= 6) return 'Black';
+  if (shade >= 96) return 'White';
+  const base = isGrey(hue) ? 'grey' : HUE_NAMES.find(([upTo]) => degrees(hue) < upTo)![1];
+  const name = shade < 32 ? `dark ${base}` : shade > 68 ? `light ${base}` : base;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** Track of the colour slider: grey, then the colour wheel. */
+export function colorTrack(): string {
+  const greyEnd = (GREY_STRETCH / COLOR_SLIDER_MAX) * 100;
+  const stops = [0, 60, 120, 180, 240, 300, 359].map(
+    (d) => `${hslToHex(d, 1, 0.5)} ${greyEnd + (d / 359) * (100 - greyEnd)}%`,
+  );
+  return `linear-gradient(to right, #9A9A9A 0%, #9A9A9A ${greyEnd}%, ${stops.join(', ')})`;
+}
+
+/** Track of the shade slider: black, the colour, white. */
+export function shadeTrack(hue: number): string {
+  return `linear-gradient(to right, #000000, ${fullColor(hue)}, #FFFFFF)`;
+}
 
 /** The eraser is wider than the pen at the same size, which is how erasing feels right. */
 export const ERASER_FACTOR = 1.8;

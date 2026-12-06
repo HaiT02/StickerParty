@@ -57,7 +57,10 @@ describe('StickerEditor', () => {
     expect(screen.getByRole('tab', { name: /Stickers/ })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(screen.getByRole('tab', { name: /Pen/ }));
-    await user.click(screen.getByRole('radio', { name: 'Red' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Colour' }), { target: { value: '24' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Shade' }), { target: { value: '50' } });
+    fireEvent.change(screen.getByRole('slider', { name: /Size/ }), { target: { value: '30' } });
+    expect(screen.getByRole('slider', { name: 'Colour' })).toHaveAttribute('aria-valuetext', 'Red');
     const canvas = screen.getByRole('group', { name: 'Canvas: A cat' });
     fireEvent.pointerDown(canvas, pointer(40, 30));
     fireEvent.pointerMove(canvas, pointer(200, 150));
@@ -65,7 +68,11 @@ describe('StickerEditor', () => {
 
     expect(latest.items).toHaveLength(1);
     expect(latest.items[0]).toMatchObject({ kind: 'drawing' });
-    expect(latest.items[0]!.strokes![0]).toMatchObject({ color: '#D63A2F', points: [100, 75, 500, 375] });
+    expect(latest.items[0]!.strokes![0]).toMatchObject({
+      color: '#FF0000',
+      width: 30,
+      points: [100, 75, 500, 375],
+    });
     expect(canvas.querySelector('.drawing-layer path')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Clear drawing' }));

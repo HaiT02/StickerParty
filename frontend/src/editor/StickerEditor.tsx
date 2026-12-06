@@ -23,6 +23,7 @@ import {
   isDrawing,
   MAX_DRAWING_POINTS,
   MAX_STROKES,
+  penColor,
   simplify,
   toCanvasPoint,
 } from '../lib/drawing';
@@ -174,7 +175,7 @@ export function StickerEditor({
   const strokeFrom = (points: number[]): Stroke =>
     pen.erase
       ? { color: null, width: Math.round(pen.size * ERASER_FACTOR), erase: true, points }
-      : { color: pen.color, width: pen.size, points };
+      : { color: penColor(pen), width: pen.size, points };
 
   const startStroke = (event: PointerEvent) => {
     const stage = stageRef.current;

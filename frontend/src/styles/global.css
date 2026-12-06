@@ -1797,14 +1797,10 @@ dialog.dialog--fullscreen {
   gap: 0.75rem;
   padding: 1rem;
 }
-.pen-tool__modes,
-.pen-tool__sizes {
+.pen-tool__modes {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-}
-.pen-tool__sizes legend {
-  width: 100%;
 }
 .pen-tool__mode {
   display: inline-flex;
@@ -1816,37 +1812,89 @@ dialog.dialog--fullscreen {
   text-decoration: underline;
   text-decoration-thickness: 2px;
 }
-.pen-tool__mode:has(input:focus-visible),
-.pen-size input:focus-visible + .pen-size__box {
+.pen-tool__mode:has(input:focus-visible) {
   outline: 3px dashed var(--focus);
   outline-offset: 3px;
 }
-.pen-size input {
-  position: absolute;
-  opacity: 0;
-}
-.pen-size__box {
+.pen-tool__preview {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: #fff;
-  cursor: pointer;
+  height: 64px;
+  border: 2px dashed var(--ink-soft);
+  border-radius: var(--sketch-radius-small);
+  background: #fffefb;
 }
-.pen-size input:checked + .pen-size__box {
-  background: var(--yellow);
-  box-shadow: 0 0 0 2px var(--ink);
-}
-.pen-size__dot {
+.pen-tool__dot {
   display: block;
-  border: 1.5px solid var(--ink);
+  max-width: 56px;
+  max-height: 56px;
   border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(43, 43, 43, 0.35);
 }
-.pen-tool fieldset:disabled .swatch__dot {
-  opacity: 0.4;
+.pen-tool__dot--eraser {
+  background: #fff;
+  border: 2px dashed var(--ink);
+  box-shadow: none;
+}
+.pen-tool__name {
+  margin: -0.4rem 0 0;
+  text-align: center;
+  font-weight: 700;
+}
+.pen-tool__sliders {
+  display: grid;
+  gap: 0.4rem;
+}
+.pen-tool__sliders.is-dimmed {
+  opacity: 0.45;
+}
+
+/* Sliders: a thick sketchy track, optionally painted with --track (colour and shade). */
+.slider {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+.slider:disabled {
   cursor: not-allowed;
+  opacity: 0.5;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--track, var(--yellow));
+}
+.slider::-moz-range-track {
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--track, var(--yellow));
+}
+.slider::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -8px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 1px 2px 0 rgba(43, 43, 43, 0.3);
+  appearance: none;
+}
+.slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 1px 2px 0 rgba(43, 43, 43, 0.3);
+}
+.slider:focus-visible {
+  outline: 3px dashed var(--focus);
+  outline-offset: 3px;
 }
 
 /* A drawing layer covers the whole canvas and never takes the pointer. */

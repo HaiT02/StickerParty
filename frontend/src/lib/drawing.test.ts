@@ -4,6 +4,10 @@ import { newItems, reachesBottom } from './composition';
 import {
   addPoint,
   applyStroke,
+  colorName,
+  COLOR_SLIDER_MAX,
+  GREY_STRETCH,
+  penColor,
   DRAWING_HEIGHT,
   DRAWING_WIDTH,
   MAX_DRAWING_POINTS,
@@ -86,6 +90,21 @@ describe('drawing', () => {
 
     const cleared = editorReducer(state, { type: 'clearDrawing' });
     expect(cleared.items.map((i) => i.kind)).toEqual(['sticker']);
+  });
+
+  it('turns the colour and shade sliders into a colour and a name', () => {
+    const red = GREY_STRETCH;
+    expect(penColor({ hue: red, shade: 50 })).toBe('#FF0000');
+    expect(penColor({ hue: red + 240, shade: 50 })).toBe('#0000FF');
+    expect(penColor({ hue: red, shade: 0 })).toBe('#000000');
+    expect(penColor({ hue: COLOR_SLIDER_MAX, shade: 100 })).toBe('#FFFFFF');
+    // The first stretch of the colour slider is grey.
+    expect(penColor({ hue: 0, shade: 50 })).toBe('#808080');
+
+    expect(colorName({ hue: red + 240, shade: 20 })).toBe('Dark blue');
+    expect(colorName({ hue: 3, shade: 80 })).toBe('Light grey');
+    expect(colorName({ hue: red + 120, shade: 50 })).toBe('Green');
+    expect(colorName({ hue: red + 60, shade: 2 })).toBe('Black');
   });
 
   it('places a dropped sticker where it was dropped', () => {
