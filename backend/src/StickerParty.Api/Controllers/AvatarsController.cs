@@ -11,7 +11,7 @@ namespace StickerParty.Api.Controllers;
 public sealed class AvatarsController : ControllerBase
 {
     [HttpGet]
-    [ResponseCache(Duration = 3600)]
+    [ResponseCache(Duration = 300)]
     [ProducesResponseType<IReadOnlyList<AvatarResponse>>(StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<AvatarResponse>> List() =>
         Ok(Avatar.Characters
