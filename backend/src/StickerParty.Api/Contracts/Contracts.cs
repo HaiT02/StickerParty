@@ -45,7 +45,7 @@ public sealed record StickerResponse(string Id, string Name, string Category, st
         new(sticker.Id, sticker.Name, sticker.Category, sticker.AssetPath, sticker.Emoji);
 }
 
-public sealed record AvatarResponse(string Id, string Name, string AssetPath);
+public sealed record AvatarResponse(string Id, string Name, string Description, string AssetPath);
 
 public sealed record StandingDto(Guid PlayerId, string Nickname, int Score, int Placement)
 {

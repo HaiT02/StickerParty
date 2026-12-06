@@ -5,8 +5,8 @@ import { StartView } from './StartView';
 
 vi.mock('../hooks/useAvatars', () => ({
   useAvatars: () => [
-    { id: 'cat', name: 'Cat', assetPath: '/stickers/cat.svg' },
-    { id: 'frog', name: 'Frog', assetPath: '/stickers/frog.svg' },
+    { id: 'cat', name: 'Cat', description: 'The cat sticker.', assetPath: '/stickers/cat.svg' },
+    { id: 'frog', name: 'Frog', description: 'The frog sticker.', assetPath: '/stickers/frog.svg' },
   ],
 }));
 

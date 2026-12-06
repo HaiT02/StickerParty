@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using StickerParty.Api.Contracts;
 using StickerParty.Domain.Players;
-using StickerParty.Domain.Stickers;
 
 namespace StickerParty.Api.Controllers;
 
@@ -15,8 +14,7 @@ public sealed class AvatarsController : ControllerBase
     [ResponseCache(Duration = 3600)]
     [ProducesResponseType<IReadOnlyList<AvatarResponse>>(StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<AvatarResponse>> List() =>
-        Ok(Avatar.All
-            .Select(id => StickerCatalog.Find(id)!)
-            .Select(sticker => new AvatarResponse(sticker.Id, sticker.Name, sticker.AssetPath!))
+        Ok(Avatar.Characters
+            .Select(c => new AvatarResponse(c.Id, c.Name, c.Description, c.AssetPath))
             .ToList());
 }

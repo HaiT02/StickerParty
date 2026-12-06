@@ -43,9 +43,28 @@ public class RoomMembershipTests
     }
 
     [Fact]
-    public void Every_avatar_is_a_drawn_sticker()
+    public void Every_avatar_has_a_unique_id_a_name_and_a_picture()
     {
-        Assert.All(Avatar.All, id => Assert.False(string.IsNullOrEmpty(StickerParty.Domain.Stickers.StickerCatalog.Find(id)?.AssetPath)));
+        Assert.Equal(Avatar.All.Count, Avatar.All.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(Avatar.Characters, c =>
+        {
+            Assert.Matches("^[a-z]+(-[a-z]+)*$", c.Id);
+            Assert.True(c.Id.Length <= Avatar.MaxLength);
+            Assert.False(string.IsNullOrWhiteSpace(c.Name));
+            Assert.False(string.IsNullOrWhiteSpace(c.Description));
+            Assert.EndsWith($"/{c.Id}.svg", c.AssetPath);
+        });
+    }
+
+    [Fact]
+    public void The_original_sticker_characters_stay_valid_so_saved_profiles_keep_working()
+    {
+        Assert.All(Avatar.StickerCharacters, id =>
+        {
+            Assert.True(Avatar.IsKnown(id));
+            Assert.Equal(StickerParty.Domain.Stickers.StickerCatalog.Find(id)!.AssetPath, Avatar.Find(id)!.AssetPath);
+        });
+        Assert.All(Avatar.All.Except(Avatar.StickerCharacters), id => Assert.Equal($"/avatars/{id}.svg", Avatar.Find(id)!.AssetPath));
     }
 
     [Fact]

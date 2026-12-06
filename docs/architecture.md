@@ -113,7 +113,8 @@ Tables: `Users`, `GameRooms`, `RoomPlayers`, `Matches`, `MatchRounds`, `MatchPar
 - `MatchParticipants` stores final score and placement per player, so match history does not need to recompute
   standings.
 - `StickerAssets.Emoji` lets the library mix drawn SVG stickers with emoji stickers.
-- `Users.Avatar` stores the character a guest picked on the start screen (one of the drawn stickers).
+- `Users.Avatar` stores the character a guest picked on the start screen: one of the shoulders-up portraits in
+  `wwwroot/avatars`, or one of the original characters, which reuse the sticker drawings.
 - Optional accounts live in the same `Users` table: `Username`, `NormalizedUsername` (unique, for case-insensitive
   log in) and `PasswordHash`. Guests leave them empty. Creating an account while playing as a guest fills them in
   for that guest, so the match history is kept.

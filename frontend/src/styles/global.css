@@ -461,6 +461,11 @@ fieldset {
   height: 78%;
   object-fit: contain;
 }
+/* Shoulders-up portraits fill the frame, so the shoulders meet its bottom edge */
+.avatar__image--portrait {
+  width: 100%;
+  height: 100%;
+}
 .avatar--small {
   width: 2.6rem;
   height: 2.6rem;
@@ -812,6 +817,57 @@ dialog.dialog--fullscreen {
   margin: 0;
   font-family: var(--font-hand);
   font-size: 1.35rem;
+}
+.avatar-picker__description {
+  grid-column: 1 / -1;
+  max-width: 17rem;
+  min-height: 2.6em;
+  margin: -0.4rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  text-align: center;
+}
+.avatar-picker__all {
+  grid-column: 1 / -1;
+}
+
+/* Every character at once, in the "Pick a character" dialog */
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.avatar-grid__choice {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.45rem 0.3rem;
+  border: 2px solid transparent;
+  border-radius: var(--sketch-radius-small);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.avatar-grid__choice:hover {
+  background: var(--paper);
+  border-color: var(--ink-soft);
+}
+.avatar-grid__choice[aria-pressed='true'] {
+  background: var(--yellow);
+  border-color: var(--ink);
+}
+.avatar-grid__name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
 }
 
 /* How to play carousel */

@@ -25,7 +25,7 @@ The SignalR client sends it as the `access_token` query parameter, which the ser
 | DELETE | `/api/accounts/me/stickers/{id}` | account | Remove a sticker from the library (the picture stays for old matches). | 204 |
 | POST   | `/api/images`                | yes  | Multipart `file`: upload a picture to use in a game → `{ imageId, stickerId, url }`. PNG, JPEG, GIF or WebP, max 2 MB and 2048 × 2048 px. Rate limited. | 201 |
 | GET    | `/api/images/{id}`           | –    | The picture, cached for a year, served with a sandboxing CSP.     | 200     |
-| GET    | `/api/avatars`               | –    | Characters to pick from: `[{ id, name, assetPath }]`.             | 200     |
+| GET    | `/api/avatars`               | –    | Characters to pick from: `[{ id, name, description, assetPath }]`. Portraits are served from `/avatars`, the original characters from `/stickers`. | 200     |
 | POST   | `/api/rooms`                 | yes  | Create a room; the caller becomes host. Rate limited.             | 201     |
 | GET    | `/api/rooms/{code}`          | –    | Room summary `{ code, playerCount, maxPlayers, phase, isJoinable }`. | 200  |
 | POST   | `/api/rooms/{code}/players`  | yes  | Join a room (checked before the SignalR connection is opened).    | 200     |

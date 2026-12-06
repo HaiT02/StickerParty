@@ -400,6 +400,8 @@ export const TEXT_MAX_LENGTH = 60;
 export interface AvatarOption {
   id: string;
   name: string;
+  /** What the character looks like, for the picker and screen readers. */
+  description: string;
   assetPath: string;
 }
 

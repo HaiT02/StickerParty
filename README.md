@@ -9,7 +9,10 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 
 ## Features
 
-- **Guest play or an account** – pick a character and a nickname and play, no account needed. An optional account
+- **Guest play or an account** – pick a character and a nickname and play, no account needed. There are 43
+  characters: 27 shoulders-up portraits drawn for the game (people of many ages, skin tones and hair types, with
+  glasses, beards, a hijab, a turban, a hearing aid, a cochlear implant and a wheelchair, plus animals, robots and
+  creatures, each with a quirky detail) and the 16 original sticker characters. An optional account
   (user name and password) keeps your name, character, custom stickers and stats on every device.
 - **Your own stickers and GIFs** – upload PNG, JPEG, GIF or WebP pictures and use them in games. Accounts keep them on
   the server; guests keep them in their own browser.

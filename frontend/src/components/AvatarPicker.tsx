@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { AvatarOption } from '../lib/types';
 import { AvatarBadge } from './AvatarBadge';
+import { Dialog } from './Dialog';
 
 interface AvatarPickerProps {
   avatars: AvatarOption[];
@@ -8,9 +9,13 @@ interface AvatarPickerProps {
   onChange: (avatar: string) => void;
 }
 
-/** Big character portrait with previous/next arrows and a dice button for a random pick. */
+/**
+ * Big character portrait with previous/next arrows and a dice button for a random pick,
+ * plus a button that shows every character at once.
+ */
 export function AvatarPicker({ avatars, value, onChange }: AvatarPickerProps) {
   const nameId = useId();
+  const [showAll, setShowAll] = useState(false);
   const index = Math.max(
     0,
     avatars.findIndex((a) => a.id === value),
@@ -69,6 +74,61 @@ export function AvatarPicker({ avatars, value, onChange }: AvatarPickerProps) {
         <span className="visually-hidden">Your character: </span>
         {current?.name ?? value}
       </p>
+      {current?.description && <p className="avatar-picker__description">{current.description}</p>}
+
+      <button
+        type="button"
+        className="link-btn avatar-picker__all"
+        onClick={() => setShowAll(true)}
+        disabled={!ready}
+      >
+        {avatars.length > 0 ? `See all ${avatars.length} characters` : 'See all characters'}
+      </button>
+
+      <Dialog open={showAll} onClose={() => setShowAll(false)} title="Pick a character">
+        <AvatarGrid
+          avatars={avatars}
+          value={value}
+          onPick={(id) => {
+            onChange(id);
+            setShowAll(false);
+          }}
+        />
+      </Dialog>
     </div>
+  );
+}
+
+function AvatarGrid({
+  avatars,
+  value,
+  onPick,
+}: {
+  avatars: AvatarOption[];
+  value: string;
+  onPick: (avatar: string) => void;
+}) {
+  const idPrefix = useId();
+  return (
+    <ul className="avatar-grid">
+      {avatars.map((avatar) => (
+        <li key={avatar.id}>
+          <button
+            type="button"
+            className="avatar-grid__choice"
+            aria-pressed={avatar.id === value}
+            aria-describedby={`${idPrefix}-${avatar.id}`}
+            title={avatar.description}
+            onClick={() => onPick(avatar.id)}
+          >
+            <AvatarBadge avatar={avatar.id} size="medium" />
+            <span className="avatar-grid__name">{avatar.name}</span>
+          </button>
+          <span id={`${idPrefix}-${avatar.id}`} className="visually-hidden">
+            {avatar.description}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

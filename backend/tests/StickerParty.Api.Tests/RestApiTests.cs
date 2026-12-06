@@ -43,15 +43,32 @@ public sealed class RestApiTests(StickerPartyFactory factory) : IClassFixture<St
     }
 
     [Fact]
-    public async Task Avatar_list_matches_the_domain_and_points_at_sticker_images()
+    public async Task Avatar_list_matches_the_domain_and_every_picture_is_served()
     {
         using var client = factory.CreateClient();
 
         var avatars = await client.GetFromJsonAsync<List<AvatarResponse>>("/api/avatars", StickerPartyFactory.Json);
 
         Assert.Equal(Avatar.All, avatars!.Select(a => a.Id));
-        var image = await client.GetAsync(avatars![0].AssetPath);
-        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        foreach (var avatar in avatars!)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(avatar.Name));
+            Assert.False(string.IsNullOrWhiteSpace(avatar.Description));
+            var image = await client.GetAsync(avatar.AssetPath);
+            Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+            Assert.Equal("image/svg+xml", image.Content.Headers.ContentType?.MediaType);
+        }
+    }
+
+    [Theory]
+    [InlineData("speedy-wheels")]
+    [InlineData("toaster-bot")]
+    [InlineData("cat")]
+    public async Task New_portraits_and_the_original_sticker_characters_can_both_be_picked(string avatar)
+    {
+        var guest = await factory.CreateGuestAsync("Robin", avatar);
+
+        Assert.Equal(avatar, guest.Avatar);
     }
 
     [Fact]
