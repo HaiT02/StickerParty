@@ -29,6 +29,10 @@ public sealed class StickerPartyDbContext(DbContextOptions<StickerPartyDbContext
 
     public DbSet<SavedStickerEntity> SavedStickers => Set<SavedStickerEntity>();
 
+    public DbSet<ChallengeEntryEntity> ChallengeEntries => Set<ChallengeEntryEntity>();
+
+    public DbSet<ChallengeLikeEntity> ChallengeLikes => Set<ChallengeLikeEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<UserEntity>(user =>
@@ -120,6 +124,24 @@ public sealed class StickerPartyDbContext(DbContextOptions<StickerPartyDbContext
             // One vote per round is enforced by the game rules; the index stops duplicates per submission.
             vote.HasIndex(v => new { v.SubmissionId, v.VoterUserId }).IsUnique();
             vote.HasOne<UserEntity>().WithMany().HasForeignKey(v => v.VoterUserId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<ChallengeEntryEntity>(entry =>
+        {
+            entry.ToTable("ChallengeEntries");
+            entry.Property(e => e.Nickname).HasMaxLength(Nickname.MaxLength).IsRequired();
+            entry.Property(e => e.Avatar).HasMaxLength(Avatar.MaxLength).IsRequired();
+            entry.Property(e => e.CompositionJson).IsRequired();
+            entry.HasIndex(e => new { e.Day, e.UserId }).IsUnique();
+            entry.HasOne<UserEntity>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+            entry.HasMany(e => e.Likes).WithOne().HasForeignKey(l => l.EntryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChallengeLikeEntity>(like =>
+        {
+            like.ToTable("ChallengeLikes");
+            like.HasKey(l => new { l.EntryId, l.UserId });
+            like.HasOne<UserEntity>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<StickerAssetEntity>(sticker =>

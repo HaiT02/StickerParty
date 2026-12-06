@@ -3,8 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PlayerList } from '../components/PlayerList';
 import { missingPieceProblem } from '../lib/composition';
-import type { CompetitiveState, ExquisiteState, Player, RoomState } from '../lib/types';
+import { timeUntil } from '../lib/time';
+import type { CompetitiveState, ExquisiteState, Player, RoomState, TelephoneState } from '../lib/types';
+import { CreatingView } from './CreatingView';
 import { CreatureGallery } from './ExquisiteViews';
+import { RoundResultsView } from './ResultsViews';
+import { ChainStrip, TelephoneTurnView, TelephoneWaitingView } from './TelephoneViews';
 import { VotingView } from './VotingView';
 
 vi.mock('../hooks/useStickers', () => ({
@@ -74,6 +78,7 @@ function votingRoom(yourVote: string | null = null): { room: RoomState; game: Co
       maxStickers: 0,
       stickerPackSize: 0,
       fasterEachRound: false,
+      customPrompts: [],
     },
     phase: 'voting',
     serverNow: new Date().toISOString(),
@@ -234,5 +239,181 @@ describe('Exquisite Stickers', () => {
     expect(screen.getByRole('img', { name: 'The head, by Alex' })).toBeInTheDocument();
     expect(screen.getByText(/No body in time/)).toBeInTheDocument();
     expect(screen.getByText('Head: Alex · Body: Sam · Legs: Jamie')).toBeInTheDocument();
+  });
+});
+
+describe('Versus', () => {
+  function versusRoom(yourSide: 'left' | 'right' | null, phase: RoomState['phase'] = 'voting') {
+    const { room, game } = votingRoom();
+    const versus: CompetitiveState = {
+      ...game,
+      prompt: yourSide === 'left' ? 'Cats' : yourSide === 'right' ? 'Dogs' : 'Cats vs Dogs',
+      submissions: [
+        { ...game.submissions[0]!, isYours: false, duel: 1, side: 'left', prompt: 'Cats' },
+        { ...game.submissions[1]!, duel: 1, side: 'right', prompt: 'Dogs' },
+      ],
+      versus: {
+        left: 'Cats',
+        right: 'Dogs',
+        yourSide,
+        duels: [{ number: 1, isYours: yourSide !== null, canVote: yourSide === null, yourVote: null }],
+      },
+    };
+    return { room: { ...room, phase, matchMode: 'versus' as const, competitive: versus }, game: versus };
+  }
+
+  it('lets the judge pick the winner of each duel', async () => {
+    const { room, game } = versusRoom(null);
+    const vote = vi.fn().mockResolvedValue(undefined);
+    render(<VotingView room={room} game={game} actions={{ vote }} />);
+
+    expect(screen.getByText('Duel 1')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Vote Dogs' }));
+
+    expect(vote).toHaveBeenCalledWith('s2');
+  });
+
+  it('does not let duelists vote in their own duel', () => {
+    const { room, game } = versusRoom('left');
+    render(<VotingView room={room} game={game} actions={{ vote: vi.fn() }} />);
+
+    expect(screen.queryByRole('button', { name: /^Vote/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/The others decide who wins your duel/)).toBeInTheDocument();
+  });
+
+  it('tells a duelist their side and the judge to wait', () => {
+    const duelist = versusRoom('right', 'creating');
+    const { unmount } = render(
+      <CreatingView room={duelist.room} game={duelist.game} actions={{ submit: vi.fn() } as never} />,
+    );
+    expect(screen.getByText(/your side/)).toHaveTextContent('Versus: Cats vs Dogs');
+    expect(screen.getByText(/Someone is making/)).toHaveTextContent('Cats');
+    unmount();
+
+    const judge = versusRoom(null, 'creating');
+    render(<CreatingView room={judge.room} game={judge.game} actions={{ submit: vi.fn() } as never} />);
+    expect(screen.getByText(/Sit back while the others duel/)).toBeInTheDocument();
+  });
+
+  it('crowns the winner of each duel in the results', () => {
+    const { room, game } = versusRoom(null, 'roundResults');
+    const results: CompetitiveState = {
+      ...game,
+      submissions: game.submissions.map((s, i) => ({
+        ...s,
+        authorNickname: i === 0 ? 'Sam' : 'Kim',
+        votes: i === 0 ? 2 : 1,
+        points: i === 0 ? 250 : 100,
+      })),
+    };
+    render(
+      <RoundResultsView
+        room={{ ...room, competitive: results }}
+        game={results}
+        actions={{ advance: vi.fn() }}
+      />,
+    );
+
+    expect(screen.getByText('Cats', { selector: '.duel__side--winner .duel__name' })).toBeInTheDocument();
+    expect(screen.getByText(/2 votes · \+250/)).toBeInTheDocument();
+  });
+});
+
+describe('Story Mode', () => {
+  const chain = (story: TelephoneState['story'], isYourTurn = true): TelephoneState => ({
+    turnNumber: 2,
+    totalTurns: 3,
+    activePlayerId: 'me',
+    activePlayerNickname: 'Kim',
+    isYourTurn,
+    prompt: null,
+    startingComposition: null,
+    revealedLinks: [],
+    totalLinks: 1,
+    story,
+  });
+
+  it('asks the writer what happens next and sends the text', async () => {
+    const { room } = votingRoom();
+    const submitStoryText = vi.fn().mockResolvedValue(true);
+    const story = chain({
+      isTextTurn: true,
+      textToIllustrate: null,
+      pictureToContinue: drawing,
+      opening: null,
+    });
+    render(
+      <TelephoneTurnView
+        room={{ ...room, phase: 'creating', matchMode: 'story', telephone: story }}
+        chain={story}
+        actions={{ submit: vi.fn(), submitStoryText }}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: 'The picture to continue from' })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/What happens next/), '  The   cat opened a café ');
+    await user.click(screen.getByRole('button', { name: 'Pass it on →' }));
+
+    expect(submitStoryText).toHaveBeenCalledWith('The cat opened a café');
+  });
+
+  it('shows the text to illustrate and what the others are waiting for', () => {
+    const { room } = votingRoom();
+    const picture = chain({
+      isTextTurn: false,
+      textToIllustrate: 'A frog opens a bakery',
+      pictureToContinue: null,
+      opening: null,
+    });
+    const { unmount } = render(
+      <TelephoneTurnView
+        room={{ ...room, phase: 'creating', telephone: picture }}
+        chain={picture}
+        actions={{ submit: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText('“A frog opens a bakery”')).toBeInTheDocument();
+    unmount();
+
+    const waiting = chain(
+      { isTextTurn: true, textToIllustrate: null, pictureToContinue: null, opening: null },
+      false,
+    );
+    render(
+      <TelephoneWaitingView room={{ ...room, phase: 'creating', telephone: waiting }} chain={waiting} />,
+    );
+    expect(screen.getByRole('heading', { name: /Kim is writing what happens next/ })).toBeInTheDocument();
+  });
+
+  it('reveals written parts as pages of text', () => {
+    render(
+      <ChainStrip
+        story
+        links={[
+          { turnNumber: 1, playerId: 'a', nickname: 'Alex', composition: drawing, skipped: false },
+          {
+            turnNumber: 2,
+            playerId: 'b',
+            nickname: 'Sam',
+            composition: { items: [] },
+            skipped: false,
+            text: 'Then it rained',
+          },
+          { turnNumber: 3, playerId: 'c', nickname: 'Kim', composition: { items: [] }, skipped: true },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('“Then it rained”')).toBeInTheDocument();
+    expect(screen.getByText('Page 2')).toBeInTheDocument();
+    expect(screen.getByText(/so this page is blank/)).toBeInTheDocument();
+  });
+});
+
+describe('timeUntil', () => {
+  it('says how long until the next daily prompt', () => {
+    expect(timeUntil(5 * 3600 + 12 * 60)).toBe('5 h 12 min');
+    expect(timeUntil(30)).toBe('1 min');
   });
 });

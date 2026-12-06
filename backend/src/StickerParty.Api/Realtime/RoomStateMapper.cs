@@ -33,8 +33,9 @@ public static class RoomStateMapper
                 p.Score,
                 HasSubmitted: creating && ((round?.HasSubmitted(p.Id) ?? false) || (exquisite?.HasSubmitted(p.Id) ?? false)),
                 HasVoted: room.Phase == RoomPhase.Voting && round is not null &&
-                    (round.IsSecret ? round.HasGuessedAll(p.Id) : round.HasVoted(p.Id)),
-                IsActiveTurn: creating && chain is not null && chain.ActivePlayerId == p.Id))
+                    (round.IsSecret ? round.HasGuessedAll(p.Id) : round.IsVersus ? round.HasVotedAllDuels(p.Id) : round.HasVoted(p.Id)),
+                IsActiveTurn: creating && chain is not null && chain.ActivePlayerId == p.Id,
+                IsJudge: round is { IsVersus: true } && !round.IsCreator(p.Id)))
             .ToList();
 
         var competitive = round is not null ? MapCompetitive(room, match!, round, viewerId) : null;
@@ -48,7 +49,7 @@ public static class RoomStateMapper
             room.Code,
             viewerId,
             room.HostId,
-            RoomSettingsDto.From(room.Settings),
+            RoomSettingsDto.From(room.Settings, includePrompts: room.IsHost(viewerId)),
             room.Phase,
             now,
             room.PhaseEndsAt,
@@ -110,7 +111,18 @@ public static class RoomStateMapper
             showReference ? round.Reference : null,
             round.ReferenceVisibleUntil,
             round.StickerPack,
-            room.Phase is RoomPhase.Voting or RoomPhase.RoundResults or RoomPhase.MatchOver ? round.PromptOptions : null);
+            room.Phase is RoomPhase.Voting or RoomPhase.RoundResults or RoomPhase.MatchOver ? round.PromptOptions : null,
+            round is { Sides: { } sides, Duels: { } duels }
+                ? new VersusDto(
+                    sides.Left,
+                    sides.Right,
+                    round.SideOf(viewerId),
+                    duels.Select(d => new DuelDto(
+                        d.Number,
+                        d.Has(viewerId),
+                        !d.Has(viewerId) && round.VotableDuels.Contains(d),
+                        round.DuelVoteBy(viewerId, d.Number)?.SubmissionId)).ToList())
+                : null);
     }
 
     /// <summary>What ranks a creation: votes, or correct guesses in Secret Prompt.</summary>
@@ -127,7 +139,9 @@ public static class RoomStateMapper
             revealAuthors ? Score(round, submission) : null,
             revealAuthors ? round.PointsAwarded.GetValueOrDefault(submission.AuthorId) : null,
             round.IsSecret ? round.GuessBy(viewerId, submission.Id)?.Option : null,
-            round.IsSecret && (revealAuthors || submission.AuthorId == viewerId) ? round.PromptFor(submission.AuthorId) : null);
+            (round.IsSecret && (revealAuthors || submission.AuthorId == viewerId)) || round.IsVersus ? round.PromptFor(submission.AuthorId) : null,
+            round.DuelOf(submission.AuthorId)?.Number,
+            round.SideOf(submission.AuthorId));
 
     private static TelephoneStateDto MapTelephone(GameRoom room, TelephoneChain chain, Guid viewerId)
     {
@@ -138,14 +152,27 @@ public static class RoomStateMapper
         var startsFresh = chain.LatestComposition.IsEmpty;
 
         // Only the first contributor sees the prompt; later players only see the previous picture.
-        var prompt = revealing || (isYourTurn && startsFresh) ? chain.Prompt : null;
+        // In Story Mode each turn only sees the part just before it.
+        var prompt = revealing || (isYourTurn && startsFresh && !chain.IsStory) ? chain.Prompt : null;
 
         var links = revealing
             ? chain.Links
                 .Take(chain.RevealedCount)
-                .Select(l => new ChainLinkDto(l.TurnNumber, l.PlayerId, NicknameOf(room, l.PlayerId), l.Composition, l.Skipped))
+                .Select(l => new ChainLinkDto(l.TurnNumber, l.PlayerId, NicknameOf(room, l.PlayerId), l.Composition, l.Skipped, l.Text))
                 .ToList()
             : [];
+
+        StoryTurnDto? story = null;
+        if (chain.IsStory)
+        {
+            story = isYourTurn
+                ? new StoryTurnDto(
+                    chain.IsTextTurn,
+                    chain.IsTextTurn ? null : chain.StoryTextToIllustrate,
+                    chain.IsTextTurn ? chain.StoryPictureToContinue : null,
+                    chain.IsTextTurn && chain.StoryPictureToContinue is null ? chain.Prompt : null)
+                : new StoryTurnDto(creating && chain.IsTextTurn, null, null, null);
+        }
 
         return new TelephoneStateDto(
             chain.TurnIndex + 1,
@@ -154,10 +181,11 @@ public static class RoomStateMapper
             activeId is { } id ? NicknameOf(room, id) : null,
             isYourTurn,
             prompt,
-            isYourTurn && !startsFresh ? chain.LatestComposition : null,
+            isYourTurn && !startsFresh && !chain.IsStory ? chain.LatestComposition : null,
             links,
             chain.Links.Count,
-            isYourTurn ? chain.StickerPack : null);
+            isYourTurn ? chain.StickerPack : null,
+            story);
     }
 
     private static ExquisiteStateDto MapExquisite(GameRoom room, ExquisiteGame game, Guid viewerId)

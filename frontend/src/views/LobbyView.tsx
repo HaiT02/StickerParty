@@ -8,7 +8,15 @@ import { useToasts } from '../components/Toasts';
 import type { GameActions } from '../hooks/useGameSession';
 import { api } from '../lib/api';
 import { inviteLink, loadGuest } from '../lib/identity';
-import { applyPreset, findPreset, isScored, MODE_INFO, PRESETS } from '../lib/presets';
+import {
+  applyPreset,
+  findPreset,
+  isScored,
+  minPlayersFor,
+  MODE_INFO,
+  parsePrompts,
+  PRESETS,
+} from '../lib/presets';
 import { SETTINGS_LIMITS, type MatchSummary, type RoomSettings, type RoomState } from '../lib/types';
 
 interface LobbyViewProps {
@@ -24,7 +32,8 @@ export function LobbyView({ room, actions }: LobbyViewProps) {
   const isHost = room.hostId === room.youId;
   const players = room.players.filter((p) => !p.hasLeft);
   const connectedPlayers = players.filter((p) => p.isConnected).length;
-  const canStart = isHost && connectedPlayers >= 2;
+  const minPlayers = minPlayersFor(room.settings.mode);
+  const canStart = isHost && connectedPlayers >= minPlayers;
   const [tab, setTab] = useState<SettingsTab>('mode');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const tabsId = useId();
@@ -138,7 +147,9 @@ export function LobbyView({ room, actions }: LobbyViewProps) {
           />
           {isHost && !canStart && (
             <p id="start-hint" className="muted lobby__hint">
-              You need at least 2 connected players to start. Invite someone!
+              {minPlayers > 2
+                ? `${MODE_INFO[room.settings.mode].name} needs at least ${minPlayers} connected players: two to duel and someone to judge.`
+                : 'You need at least 2 connected players to start. Invite someone!'}
             </p>
           )}
         </div>
@@ -431,7 +442,111 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
           </p>
         )}
       </fieldset>
+      <OwnPrompts settings={settings} isHost={isHost} onChange={onChange} />
     </div>
+  );
+}
+
+const PROMPT_HINTS: Record<'prompts' | 'sides' | 'none', string> = {
+  prompts: 'Your prompts are used first, in random order. When they run out, the game continues with ours.',
+  sides:
+    'In Versus, write two sides on each line, like “Cats vs Dogs”. Other lines are saved for other modes.',
+  none: 'This mode is built around pictures, not prompts, so your prompts wait for another mode.',
+};
+
+interface OwnPromptsProps {
+  settings: RoomSettings;
+  isHost: boolean;
+  onChange: (settings: RoomSettings) => Promise<void>;
+}
+
+/** The host writes their own prompts; the others only see how many there are. */
+function OwnPrompts({ settings, isHost, onChange }: OwnPromptsProps) {
+  const saved = settings.customPrompts.join('\n');
+  const [draft, setDraft] = useState(saved);
+  const textId = useId();
+  const hintId = useId();
+  const use = MODE_INFO[settings.mode].prompts;
+  const { max, maxLength } = SETTINGS_LIMITS.customPrompts;
+
+  // Keep the box in step when the saved prompts change (for example cleaned up by the server).
+  const [lastSaved, setLastSaved] = useState(saved);
+  if (saved !== lastSaved) {
+    setLastSaved(saved);
+    setDraft(saved);
+  }
+
+  const prompts = parsePrompts(draft);
+  const tooLong = prompts.find((p) => p.length > maxLength);
+  const problem =
+    prompts.length > max
+      ? `At most ${max} prompts (you have ${prompts.length}).`
+      : tooLong
+        ? `“${tooLong.slice(0, 24)}…” is longer than ${maxLength} characters.`
+        : null;
+  const changed = prompts.join('\n') !== saved;
+  const sides = prompts.filter((p) => / (vs\.?|versus|mot) /i.test(p)).length;
+
+  if (!isHost) {
+    const count = settings.customPromptCount ?? 0;
+    return count > 0 ? (
+      <p className="settings__prompts-note">
+        <span aria-hidden="true">✍️</span> The host wrote {count} prompt{count === 1 ? '' : 's'} for this
+        game.
+      </p>
+    ) : null;
+  }
+
+  return (
+    <section className="settings__prompts" aria-labelledby={`${textId}-title`}>
+      <h3 id={`${textId}-title`} className="settings__prompts-title">
+        Your own prompts <span className="muted small">(optional)</span>
+      </h3>
+      <p id={hintId} className="muted small">
+        One prompt per line. {PROMPT_HINTS[use]}
+      </p>
+      <label htmlFor={textId} className="visually-hidden">
+        Your own prompts, one per line
+      </label>
+      <textarea
+        id={textId}
+        className="input settings__prompts-input"
+        rows={4}
+        value={draft}
+        aria-describedby={hintId}
+        placeholder={
+          use === 'sides'
+            ? 'Cats vs Dogs\nOur class vs the teachers'
+            : 'Our teacher on holiday\nThe best pizza in town'
+        }
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <div className="settings__prompts-bar">
+        <span className="muted small" aria-live="polite">
+          {problem ??
+            (use === 'sides'
+              ? `${sides} of ${prompts.length} written as two sides`
+              : `${prompts.length} / ${max} prompts`)}
+        </span>
+        {saved && (
+          <button
+            type="button"
+            className="btn btn--small btn--ghost"
+            onClick={() => void onChange({ ...settings, customPrompts: [] })}
+          >
+            Clear
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn--small btn--primary"
+          disabled={!changed || problem !== null}
+          onClick={() => void onChange({ ...settings, customPrompts: prompts })}
+        >
+          {changed ? 'Save prompts' : saved ? 'Saved' : 'Save prompts'}
+        </button>
+      </div>
+    </section>
   );
 }
 

@@ -30,6 +30,10 @@ The SignalR client sends it as the `access_token` query parameter, which the ser
 | GET    | `/api/rooms/{code}`          | –    | Room summary `{ code, playerCount, maxPlayers, phase, isJoinable }`. | 200  |
 | POST   | `/api/rooms/{code}/players`  | yes  | Join a room (checked before the SignalR connection is opened).    | 200     |
 | GET    | `/api/rooms/{code}/matches`  | –    | Recent finished matches with final standings.                     | 200     |
+| GET    | `/api/challenge`             | yes  | Today's daily challenge: `{ day, prompt, endsAt, serverNow, yourEntry, entries, entryCount, yesterday }`. `entries` is the day's gallery (newest 60, with `likes`, `likedByYou`, `isYours`); `yesterday` is `{ day, prompt, top }` with the three most liked. | 200 |
+| POST   | `/api/challenge/entries`     | yes  | Hand in today's picture `{ composition }`; one per player and day. | 201     |
+| PUT    | `/api/challenge/entries/{id}/like` | yes | Like a picture from today (not your own). Liking twice is still one like. | 204 |
+| DELETE | `/api/challenge/entries/{id}/like` | yes | Take the like back.                                         | 204     |
 | GET    | `/api/stickers?search=&category=` | – | Sticker library, cached for 5 minutes.                          | 200     |
 | GET    | `/health`                    | –    | Liveness plus a database check.                                   | 200     |
 
@@ -43,9 +47,10 @@ message is safe to show to the player.
 | `JoinRoom(code)` → `RoomState`  | room member  | any time (also used to resume after a reload) |
 | `LeaveRoom()`                   | member       | any time                |
 | `UpdateSettings(settings)`      | host         | lobby (see settings below) |
-| `StartMatch()`                  | host         | lobby, at least 2 players present |
+| `StartMatch()`                  | host         | lobby, at least 2 players present (Versus: 3) |
 | `SubmitComposition(composition)`| player       | creating (chain modes: only on your turn; Exquisite Stickers: once per part) |
-| `CastVote(submissionId)`        | player       | voting; not your own submission, once per round; not in Secret Prompt |
+| `SubmitStoryText(text)`         | player       | Story Mode, on your writing turn: what happens next (max 120 characters) |
+| `CastVote(submissionId)`        | player       | voting; not your own submission, once per round; not in Secret Prompt. Versus: one vote per duel, never in your own duel |
 | `GuessPrompt(submissionId, option)` | player   | Secret Prompt voting phase: index into `promptOptions`; not your own, once per creation |
 | `Advance()`                     | host         | skip the rest of the current timer |
 | `ReturnToLobby()`               | host         | match over (rematch)    |
@@ -57,15 +62,20 @@ sent to the first contributor and during the reveal. Mode-specific parts of the 
 locked scene or character), `competitive.reference` and `referenceVisibleUntil` (Knock-Off; the reference is left out
 once the peek is over and comes back when voting), `competitive.stickerPack`, `competitive.promptOptions` (Secret
 Prompt, from voting on; each player's own `prompt` is on their submission), and `exquisite` (the current section,
-your creature's part above and, during the reveal, the finished creatures). `matchMode` is the mode of the running
-match.
+your creature's part above and, during the reveal, the finished creatures), `competitive.versus` (`left`, `right`,
+`yourSide` and the `duels` with `isYours`, `canVote` and `yourVote`; submissions carry `duel` and `side`, players
+`isJudge`) and `telephone.story` (`isTextTurn`, the `textToIllustrate` or `pictureToContinue` for the player whose
+turn it is, and the `opening` during the reveal; written pages are chain links with `text`). `matchMode` is the mode
+of the running match.
 
 **Settings** (`RoomSettingsDto`): `mode` (`competitive`, `completeThePicture`, `stickerFashion`, `knockOff`,
-`posterBattle`, `secretPrompt`, `exquisiteStickers`, `telephone`, `missingPiece`), `rounds` 1–10, `creationSeconds`
+`posterBattle`, `secretPrompt`, `versus`, `exquisiteStickers`, `telephone`, `story`, `missingPiece`), `rounds` 1–10, `creationSeconds`
 30–300, `votingSeconds` 15–120, `maxPlayers` 2–12, `allowCustomStickers`, `allowText`, `maxStickers` (0 = no limit,
 otherwise up to 40; Missing Piece needs at least 2), `stickerPackSize` (0 = whole library, otherwise 4–30) and
 `fasterEachRound` (20 % less creation time per round or lap, never under 20 s). The rules are checked on the server
 when a creation is handed in; only newly added items count, so locked layers and earlier turns never break them.
+`customPrompts` is the host's own prompt list (at most 40, each at most 100 characters, through the word filter;
+tidied and de-duplicated when saved). It is only sent to the host; everyone else gets `customPromptCount`.
 
 ## Error codes
 
@@ -84,18 +94,20 @@ when a creation is handed in; only newly added items count, so locked layers and
 | `invalid_room_code`   | 400  | Not 5 characters from the room-code alphabet    |
 | `invalid_settings`    | 400  | A setting is outside its allowed range          |
 | `invalid_composition` | 400  | Empty or malformed creation, or it breaks a room rule (text, own stickers, pack, sticker cap, Missing Piece) |
-| `not_enough_players`  | 400  | Fewer than 2 present players                    |
+| `not_enough_players`  | 400  | Fewer than 2 present players (Versus: 3)        |
 | `not_in_room`         | 400  | Caller is not a member of the room              |
-| `not_your_turn`       | 400  | Telephone: another player is creating           |
+| `not_your_turn`       | 400  | Telephone: another player is creating; Versus: the judge cannot hand in |
 | `unknown_submission`  | 400  | Vote for a submission that does not exist       |
-| `self_vote`           | 400  | Vote for (or guess) your own creation           |
+| `self_vote`           | 400  | Vote for (or guess, or like) your own creation, or vote in your own duel |
 | `invalid_guess`       | 400  | Not a Secret Prompt round, or the option does not exist |
 | `not_host`            | 403  | Host-only action                                |
 | `room_not_found`      | 404  | No such room (or it was cleaned up)             |
+| `entry_not_found`     | 404  | No daily challenge picture with that id today   |
 | `room_full`           | 409  | Room has reached max players                    |
 | `match_in_progress`   | 409  | New players cannot join mid-match               |
 | `nickname_taken`      | 409  | Someone in the room already uses that nickname  |
 | `wrong_phase`         | 409  | Action not allowed in the current phase         |
 | `already_submitted`   | 409  | Creation already sent this round                |
-| `already_voted`       | 409  | Vote already cast this round                    |
+| `already_voted`       | 409  | Vote already cast this round (or in this duel)  |
+| `already_entered`     | 409  | You already handed in today's challenge picture |
 | –                     | 429  | Rate limit exceeded (`Retry-After` header)      |

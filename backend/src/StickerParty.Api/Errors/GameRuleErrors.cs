@@ -10,11 +10,12 @@ public static class GameRuleStatusCodes
 {
     public static int For(string code) => code switch
     {
-        ErrorCodes.RoomNotFound => StatusCodes.Status404NotFound,
+        ErrorCodes.RoomNotFound or ErrorCodes.EntryNotFound => StatusCodes.Status404NotFound,
         ErrorCodes.NotHost => StatusCodes.Status403Forbidden,
         ErrorCodes.RoomFull or ErrorCodes.MatchInProgress or ErrorCodes.NicknameTaken or
             ErrorCodes.WrongPhase or ErrorCodes.AlreadySubmitted or ErrorCodes.AlreadyVoted or
-            ErrorCodes.UsernameTaken or ErrorCodes.AlreadyHasAccount or ErrorCodes.StickerLibraryFull => StatusCodes.Status409Conflict,
+            ErrorCodes.UsernameTaken or ErrorCodes.AlreadyHasAccount or ErrorCodes.StickerLibraryFull or
+            ErrorCodes.AlreadyEntered => StatusCodes.Status409Conflict,
         ErrorCodes.AccountRequired => StatusCodes.Status403Forbidden,
         ErrorCodes.InvalidCredentials => StatusCodes.Status401Unauthorized,
         _ => StatusCodes.Status400BadRequest,

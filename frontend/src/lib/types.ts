@@ -9,7 +9,9 @@ export type GameMode =
   | 'posterBattle'
   | 'secretPrompt'
   | 'exquisiteStickers'
-  | 'missingPiece';
+  | 'missingPiece'
+  | 'versus'
+  | 'story';
 
 export type RoomPhase = 'lobby' | 'creating' | 'voting' | 'roundResults' | 'chainReveal' | 'matchOver';
 
@@ -50,6 +52,10 @@ export interface RoomSettings {
   stickerPackSize: number;
   /** Each round (or lap) gets less time than the one before. */
   fasterEachRound: boolean;
+  /** Prompts the host wrote. They are used before the built-in ones. Only the host gets the list. */
+  customPrompts: string[];
+  /** How many prompts the host wrote (also sent to the other players). */
+  customPromptCount?: number;
 }
 
 export interface Player {
@@ -64,6 +70,8 @@ export interface Player {
   hasSubmitted: boolean;
   hasVoted: boolean;
   isActiveTurn: boolean;
+  /** Versus: judges this round instead of duelling. */
+  isJudge?: boolean;
 }
 
 export interface Submission {
@@ -77,8 +85,32 @@ export interface Submission {
   points: number | null;
   /** Secret Prompt: the option the viewer guessed for this creation. */
   yourGuess?: number | null;
-  /** Secret Prompt: the creation's real prompt (with the results, or for your own). */
+  /** Secret Prompt: the creation's real prompt (with the results, or for your own). Versus: its side. */
   prompt?: string | null;
+  /** Versus: which duel the creation is in. */
+  duel?: number | null;
+  /** Versus: which side of the duel. */
+  side?: VersusSide | null;
+}
+
+export type VersusSide = 'left' | 'right';
+
+export interface Duel {
+  number: number;
+  /** You are one of the two players in this duel. */
+  isYours: boolean;
+  /** Both sides made something and it is not your duel. */
+  canVote: boolean;
+  /** The creation you voted for in this duel. */
+  yourVote: string | null;
+}
+
+/** Versus: this round's two sides, your side (null when you judge) and the duels. */
+export interface VersusState {
+  left: string;
+  right: string;
+  yourSide: VersusSide | null;
+  duels: Duel[];
 }
 
 export interface Highlight {
@@ -106,6 +138,7 @@ export interface CompetitiveState {
   stickerPack?: string[] | null;
   /** Secret Prompt: the prompts to guess from. */
   promptOptions?: string[] | null;
+  versus?: VersusState | null;
 }
 
 export interface ChainLink {
@@ -114,6 +147,19 @@ export interface ChainLink {
   nickname: string;
   composition: Composition;
   skipped: boolean;
+  /** Story Mode: the written part, for writing turns. */
+  text?: string | null;
+}
+
+/** Story Mode: what the current turn is about. Only the active player gets the details. */
+export interface StoryTurn {
+  isTextTurn: boolean;
+  /** Picture turn: the text to illustrate. */
+  textToIllustrate: string | null;
+  /** Writing turn: the picture to continue from. */
+  pictureToContinue: Composition | null;
+  /** Writing turn with no picture before it: the story's opening line. */
+  opening: string | null;
 }
 
 export interface TelephoneState {
@@ -128,6 +174,7 @@ export interface TelephoneState {
   totalLinks: number;
   /** The only stickers allowed this turn, or null for all. */
   stickerPack?: string[] | null;
+  story?: StoryTurn | null;
 }
 
 export interface CreaturePart {
@@ -253,6 +300,30 @@ export interface MatchSummary {
   standings: Standing[];
 }
 
+export interface ChallengeEntry {
+  id: string;
+  nickname: string;
+  avatar: string;
+  composition: Composition;
+  likes: number;
+  likedByYou: boolean;
+  isYours: boolean;
+  createdAt: string;
+}
+
+/** Community Challenge: one prompt a day for everyone, no room needed. */
+export interface Challenge {
+  day: string;
+  prompt: string;
+  endsAt: string;
+  serverNow: string;
+  yourEntry: ChallengeEntry | null;
+  /** Today's gallery, most liked first. */
+  entries: ChallengeEntry[];
+  entryCount: number;
+  yesterday: { day: string; prompt: string; top: ChallengeEntry[] } | null;
+}
+
 /** Same limits as RoomSettings on the server. */
 export const SETTINGS_LIMITS = {
   rounds: { min: 1, max: 10 },
@@ -263,7 +334,11 @@ export const SETTINGS_LIMITS = {
   maxStickers: [0, 3, 5, 8, 12, 20],
   /** 0 means all stickers. */
   stickerPackSize: [0, 6, 10, 15],
+  customPrompts: { max: 40, maxLength: 100 },
 } as const;
+
+/** Story Mode: how long each written part may be. */
+export const STORY_TEXT_MAX_LENGTH = 120;
 
 export const NICKNAME_MAX_LENGTH = 20;
 export const ROOM_CODE_LENGTH = 5;

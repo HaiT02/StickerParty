@@ -75,6 +75,16 @@ public static class NameFilter
             (Squeeze(word) == word && squeezed.Contains(word, StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// For longer text such as prompts: every word is checked on its own, so words next to each
+    /// other cannot add up to a blocked one ("Bob itches").
+    /// </summary>
+    public static bool IsAllowedText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(IsAllowed);
+    }
+
     private static IEnumerable<string> Words(string text) =>
         SplitWhere(text, c => !char.IsLetterOrDigit(c));
 

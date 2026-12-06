@@ -27,10 +27,19 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   | Knock-Off | See a picture for a few seconds, then copy it from memory | Votes, next to the original |
   | Poster Battle | Movie posters, game covers and ads | Votes |
   | Secret Prompt | Everyone gets a different secret prompt | Guesses: 100 per right guess, 50 to the author per right guess |
+  | Versus | Two players duel on opposite sides of a prompt (Cats vs Dogs, Hero vs Villain); the others judge. Needs 3 players; everyone takes a turn as judge | Votes per duel, +50 to the duel winner |
   | Exquisite Stickers | Head, body and legs of a creature, made by different players who only see a strip of the part above | Reveal |
   | Sticker Telephone | Take turns adding to one shared picture without the original prompt | Reveal |
   | Missing Piece | Pass a picture around; each turn take one thing away and add two | Reveal |
+  | Story Mode | Picture, then a written "what happens next", then a picture of that, and so on | Reveal, page by page |
 
+- **Prompts to follow** – every mode that uses prompts has its own built-in deck (general prompts, posters, fashion
+  themes, creatures, versus pairs and story openings). Under Custom settings the host can also write up to 40
+  *own prompts* (one per line, max 100 characters, through the word filter); they are used first, in random order,
+  and the built-in deck takes over when they run out. In Versus an own prompt is written as two sides, `Tea vs
+  Coffee`. Only the host sees the list; the other players see how many there are.
+- **Daily challenge** – one prompt a day for everyone, the same in every room. Make one picture without a room,
+  then look through the day's gallery and like your favourites; yesterday's top three are shown with medals.
 - **Host settings** – rounds (1–10) or laps, creation time (30–300 s), voting or guessing time (15–120 s), room size
   (2–12), and rules inspired by party drawing games' custom settings: *less time each round* (20 % less per round,
   never under 20 s), *stickers per picture* (a cap), *sticker pack* (each round deals a random pack of 6–15 stickers),
@@ -208,8 +217,7 @@ refuses to start without a valid signing key outside Development.
 - Animated stickers through the GIPHY or KLIPY APIs via a server-side proxy that keeps the API key secret.
 - Automatic image moderation (for example Azure AI Content Safety) and letting the host remove a player.
 - Spectator mode.
-- More game modes from the idea list that are not built yet: Story Mode (a story told picture by picture),
-  Versus (head-to-head duels) and Community Challenge (a shared weekly prompt across rooms).
+- Notifications when a new daily challenge prompt is out, and a weekly challenge with a longer deadline.
 
 ## License
 

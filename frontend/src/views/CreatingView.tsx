@@ -122,10 +122,24 @@ const KICKERS: Partial<Record<GameMode, string>> = {
 
 export function CreatingView({ room, game, actions }: CreatingViewProps) {
   const mode = room.matchMode ?? room.settings.mode;
+  const versus = game.versus;
+
+  if (versus && !versus.yourSide) return <JudgeWaitingView room={room} game={game} />;
+
+  const kicker = versus
+    ? `Versus: ${versus.left} vs ${versus.right} · your side`
+    : (KICKERS[mode] ?? 'Your prompt');
 
   return (
     <div className="phase">
-      <PromptBanner prompt={game.prompt} room={room} kicker={KICKERS[mode] ?? 'Your prompt'} />
+      <PromptBanner prompt={game.prompt} room={room} kicker={kicker} />
+      {versus && (
+        <p className="versus-note">
+          <span aria-hidden="true">⚔️</span> Someone is making{' '}
+          <strong>{versus.yourSide === 'left' ? versus.right : versus.left}</strong> at the same time. Make
+          the best <strong>{game.prompt}</strong> picture to win the duel!
+        </p>
+      )}
 
       {game.youSubmitted && game.yourSubmission ? (
         <div className="submitted">
@@ -153,6 +167,33 @@ export function CreatingView({ room, game, actions }: CreatingViewProps) {
           />
         </>
       )}
+    </div>
+  );
+}
+
+/** Versus: the odd player out judges this round instead of duelling. */
+function JudgeWaitingView({ room, game }: { room: RoomState; game: CompetitiveState }) {
+  const versus = game.versus!;
+  const duels = versus.duels.length;
+
+  return (
+    <div className="phase">
+      <PromptBanner
+        prompt={`${versus.left} vs ${versus.right}`}
+        room={room}
+        kicker="You’re the judge this round"
+      />
+      <div className="card judge">
+        <p className="judge__title">
+          <span aria-hidden="true">⚖️</span> Sit back while the others duel.
+        </p>
+        <p className="muted">
+          {duels === 1 ? 'One duel is' : `${duels} duels are`} being fought: one side makes{' '}
+          <strong>{versus.left}</strong>, the other <strong>{versus.right}</strong>. When time is up, you pick
+          the winner of each duel. Everyone gets a turn to judge.
+        </p>
+        <PlayerList players={room.players} youId={room.youId} phase={room.phase} />
+      </div>
     </div>
   );
 }

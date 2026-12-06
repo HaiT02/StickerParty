@@ -21,9 +21,15 @@ function phaseTitle(room: RoomState): string {
     case 'creating':
       if (e) return `Part ${e.step} of ${e.totalSteps}: ${e.section ?? 'create'}!`;
       if (t) return t.isYourTurn ? 'Your turn!' : mode;
+      if (c?.versus) {
+        return c.versus.yourSide
+          ? `Round ${c.roundNumber} of ${c.totalRounds}: duel!`
+          : `Round ${c.roundNumber} of ${c.totalRounds}: you judge`;
+      }
       return c ? `Round ${c.roundNumber} of ${c.totalRounds}: create!` : 'Create!';
     case 'voting':
       if (room.matchMode === 'secretPrompt') return c ? `Round ${c.roundNumber}: guess!` : 'Guess!';
+      if (room.matchMode === 'versus') return c ? `Round ${c.roundNumber}: pick the winners!` : 'Vote!';
       return c ? `Round ${c.roundNumber}: vote!` : 'Vote!';
     case 'roundResults':
       return 'Round results';

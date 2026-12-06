@@ -64,6 +64,33 @@ public static class ScoreCalculator
         return points;
     }
 
+    /// <summary>
+    /// Versus points for one round: 100 per vote, and 50 to the winner of each duel (more votes than
+    /// the other side). A duel where only one side handed something in is won without a vote.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, int> CalculateDuelPoints(
+        IEnumerable<IReadOnlyList<(Guid SubmissionId, Guid AuthorId)>> duels,
+        IEnumerable<Guid> votedSubmissionIds)
+    {
+        var votesPerSubmission = votedSubmissionIds
+            .GroupBy(id => id)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var points = new Dictionary<Guid, int>();
+
+        foreach (var duel in duels)
+        {
+            var votes = duel.Select(s => votesPerSubmission.GetValueOrDefault(s.SubmissionId)).ToList();
+            for (var i = 0; i < duel.Count; i++)
+            {
+                var won = duel.Count == 1 || (duel.Count == 2 && votes[i] > votes[1 - i]);
+                points[duel[i].AuthorId] = points.GetValueOrDefault(duel[i].AuthorId) +
+                    (votes[i] * PointsPerVote) + (won ? RoundWinnerBonus : 0);
+            }
+        }
+
+        return points;
+    }
+
     /// <summary>Highest score first. Equal scores share a placement (1, 1, 3, ...).</summary>
     public static IReadOnlyList<Standing> Rank(IEnumerable<(Guid PlayerId, string Nickname, int Score)> players)
     {

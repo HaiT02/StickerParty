@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IStickerLibrary, StickerLibrary>();
         services.AddScoped<IAccountStore, AccountStore>();
         services.AddScoped<ICustomStickerStore, CustomStickerStore>();
+        services.AddScoped<IChallengeStore, ChallengeStore>();
 
         return services;
     }

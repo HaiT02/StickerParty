@@ -21,6 +21,8 @@ export interface GameActions {
   updateSettings: (settings: RoomSettings) => Promise<void>;
   startMatch: () => Promise<void>;
   submit: (composition: Composition) => Promise<boolean>;
+  /** Story Mode: write what happens next. */
+  submitStoryText: (text: string) => Promise<boolean>;
   vote: (submissionId: string) => Promise<void>;
   /** Secret Prompt: guess which of the prompt options a creation shows. */
   guess: (submissionId: string, option: number) => Promise<void>;
@@ -35,6 +37,8 @@ export interface GameSession extends GameActions {
   status: ConnectionStatus;
   createRoom: (nickname: string, avatar: string) => Promise<void>;
   joinRoom: (nickname: string, avatar: string, code: string) => Promise<void>;
+  /** Makes sure there is a guest with this name and character (for the daily challenge). */
+  ensureGuest: (nickname: string, avatar: string) => Promise<Guest>;
   /** Use a session from logging in or creating an account. */
   signIn: (session: Guest) => void;
   /** Log out; the next room is played as a new guest. */
@@ -202,12 +206,14 @@ export function useGameSession(): GameSession {
     status,
     createRoom,
     joinRoom,
+    ensureGuest,
     signIn: storeGuest,
     signOut,
     leaveRoom,
     updateSettings: async (settings) => void (await invoke('UpdateSettings', settings)),
     startMatch: async () => void (await invoke('StartMatch')),
     submit: (composition) => invoke('SubmitComposition', composition),
+    submitStoryText: (text) => invoke('SubmitStoryText', text),
     vote: async (submissionId) => void (await invoke('CastVote', submissionId)),
     guess: async (submissionId, option) => void (await invoke('GuessPrompt', submissionId, option)),
     advance: async () => void (await invoke('Advance')),

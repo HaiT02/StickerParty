@@ -3,11 +3,20 @@ import type { GameMode, RoomSettings } from './types';
 /** How a mode runs; modes with the same flow share their screens. */
 export type MatchFlow = 'rounds' | 'chain' | 'sections';
 
+/**
+ * What the host's own prompts are used for in a mode: as prompts, as Versus sides
+ * ("Cats vs Dogs"), or not at all (the mode is built around pictures instead).
+ */
+export type PromptUse = 'prompts' | 'sides' | 'none';
+
 export interface ModeInfo {
   name: string;
   description: string;
   icon: string;
   flow: MatchFlow;
+  prompts: PromptUse;
+  /** Fewest players the mode needs (2 unless it says otherwise). */
+  minPlayers?: number;
 }
 
 /** The underlying game modes, as the server knows them. */
@@ -17,56 +26,82 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     description: 'Same prompt for everyone, then vote for the best.',
     icon: 'star',
     flow: 'rounds',
+    prompts: 'prompts',
   },
   completeThePicture: {
     name: 'Complete the Picture',
     description: 'Everyone finishes the same half-made scene, then you vote.',
     icon: 'rainbow',
     flow: 'rounds',
+    prompts: 'none',
   },
   stickerFashion: {
     name: 'Sticker Fashion',
     description: 'Dress up the same character for a theme, then vote for the best outfit.',
     icon: 'sunglasses',
     flow: 'rounds',
+    prompts: 'prompts',
   },
   knockOff: {
     name: 'Knock-Off',
     description: 'Look at a picture for a few seconds, then copy it from memory.',
     icon: 'eyes',
     flow: 'rounds',
+    prompts: 'none',
   },
   posterBattle: {
     name: 'Poster Battle',
     description: 'Make the movie poster, game cover or ad for a theme, then vote.',
     icon: 'wow',
     flow: 'rounds',
+    prompts: 'prompts',
   },
   secretPrompt: {
     name: 'Secret Prompt',
     description: 'Everyone gets a different secret prompt. Guess what the others made.',
     icon: 'ghost',
     flow: 'rounds',
+    prompts: 'prompts',
   },
   exquisiteStickers: {
     name: 'Exquisite Stickers',
     description: 'Make the head, body or legs of a creature without seeing the rest.',
     icon: 'alien',
     flow: 'sections',
+    prompts: 'prompts',
   },
   telephone: {
     name: 'Sticker Telephone',
     description: 'Take turns adding to one shared picture.',
     icon: 'speech',
     flow: 'chain',
+    prompts: 'prompts',
   },
   missingPiece: {
     name: 'Missing Piece',
     description: 'Pass a picture around: each turn, take one thing away and add two.',
     icon: 'omg',
     flow: 'chain',
+    prompts: 'prompts',
+  },
+  versus: {
+    name: 'Versus',
+    description: 'Duel on opposite sides, like Cats vs Dogs. The others pick the winner of each duel.',
+    icon: 'lightning',
+    flow: 'rounds',
+    prompts: 'sides',
+    minPlayers: 3,
+  },
+  story: {
+    name: 'Story Mode',
+    description: 'Tell a story together: one player makes a picture, the next writes what happens next.',
+    icon: 'heart',
+    flow: 'chain',
+    prompts: 'prompts',
   },
 };
+
+export const minPlayersFor = (mode: GameMode) => MODE_INFO[mode].minPlayers ?? 2;
 
 export const flowOf = (mode: GameMode): MatchFlow => MODE_INFO[mode].flow;
 
@@ -74,7 +109,10 @@ export const flowOf = (mode: GameMode): MatchFlow => MODE_INFO[mode].flow;
 export const isScored = (mode: GameMode) => flowOf(mode) === 'rounds';
 
 /** The settings a game mode card sets. Room size and what players may use stay as the host chose. */
-export type PresetSettings = Omit<RoomSettings, 'maxPlayers' | 'allowCustomStickers' | 'allowText'>;
+export type PresetSettings = Omit<
+  RoomSettings,
+  'maxPlayers' | 'allowCustomStickers' | 'allowText' | 'customPrompts'
+>;
 
 export interface Preset {
   id: string;
@@ -171,6 +209,13 @@ export const PRESETS: Preset[] = [
     settings: { ...base, mode: 'secretPrompt', rounds: 3, creationSeconds: 90, votingSeconds: 45 },
   },
   {
+    id: 'versus',
+    name: 'Versus',
+    description: 'Cats vs Dogs duels',
+    icon: 'lightning',
+    settings: { ...base, mode: 'versus', rounds: 3, creationSeconds: 75, votingSeconds: 30 },
+  },
+  {
     id: 'exquisite',
     name: 'Exquisite Stickers',
     description: 'Head, body and legs',
@@ -183,6 +228,13 @@ export const PRESETS: Preset[] = [
     description: 'Pass one picture around',
     icon: 'speech',
     settings: { ...base, mode: 'telephone', rounds: 1, creationSeconds: 60, votingSeconds: 30 },
+  },
+  {
+    id: 'story',
+    name: 'Story Mode',
+    description: 'Pictures and words in turn',
+    icon: 'heart',
+    settings: { ...base, mode: 'story', rounds: 1, creationSeconds: 60, votingSeconds: 30 },
   },
   {
     id: 'missing-piece',
@@ -215,5 +267,20 @@ export function applyPreset(settings: RoomSettings, preset: Preset): RoomSetting
     maxPlayers: settings.maxPlayers,
     allowCustomStickers: settings.allowCustomStickers,
     allowText: settings.allowText,
+    customPrompts: settings.customPrompts,
   };
+}
+
+/** Splits the text box into prompts: one per line, without blanks or repeats. */
+export function parsePrompts(text: string): string[] {
+  const seen = new Set<string>();
+  return text
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => {
+      const key = line.toLowerCase();
+      if (!line || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }

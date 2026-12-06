@@ -162,6 +162,93 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
         Assert.Equal(2, creature.Parts.Select(p => p.PlayerId).Distinct().Count());
     }
 
+    [Fact]
+    public async Task Story_mode_alternates_a_picture_and_a_written_part()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        await host.Connection.InvokeAsync("UpdateSettings", new RoomSettingsDto(GameMode.Story, 1, 30, 15, 4));
+        await sam.WaitForAsync(s => s.Settings.Mode == GameMode.Story);
+        await host.Connection.InvokeAsync("StartMatch");
+
+        var first = await host.WaitForAsync(s => s.Phase == RoomPhase.Creating && s.Telephone!.IsYourTurn);
+        Assert.False(first.Telephone!.Story!.IsTextTurn);
+        Assert.False(string.IsNullOrEmpty(first.Telephone.Story.TextToIllustrate));
+        await host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+
+        var writing = await sam.WaitForAsync(s => s.Telephone!.IsYourTurn);
+        Assert.True(writing.Telephone!.Story!.IsTextTurn);
+        Assert.Equal("cat", writing.Telephone.Story.PictureToContinue!.Items.Single().StickerId);
+        Assert.Null(writing.Telephone.Prompt); // the opening stays hidden
+        await sam.Connection.InvokeAsync("SubmitStoryText", "The cat opened a café");
+
+        var reveal = await host.WaitForAsync(s => s.Phase is RoomPhase.ChainReveal or RoomPhase.MatchOver && s.Telephone!.TotalLinks == 2);
+        Assert.Equal(GameMode.Story, reveal.MatchMode);
+    }
+
+    [Fact]
+    public async Task Versus_duelists_get_opposite_sides_and_the_judge_votes()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        var kimGuest = await factory.CreateGuestAsync("Kim");
+        (await factory.JoinRoomAsync(kimGuest, game.Code)).EnsureSuccessStatusCode();
+        await using var kim = await PlayerClient.ConnectAsync(factory, kimGuest);
+        await kim.JoinRoomAsync(game.Code);
+
+        await host.Connection.InvokeAsync("UpdateSettings", new RoomSettingsDto(GameMode.Versus, 1, 30, 15, 4));
+        await kim.WaitForAsync(s => s.Settings.Mode == GameMode.Versus);
+        await host.Connection.InvokeAsync("StartMatch");
+
+        var players = new[] { host, sam, kim };
+        var views = new List<(PlayerClient Player, RoomStateDto View)>();
+        foreach (var player in players)
+        {
+            views.Add((player, await player.WaitForAsync(s => s.Phase == RoomPhase.Creating)));
+        }
+
+        var duelists = views.Where(v => v.View.Competitive!.Versus!.YourSide is not null).ToList();
+        var judge = Assert.Single(views, v => v.View.Competitive!.Versus!.YourSide is null);
+        Assert.Equal(2, duelists.Count);
+        Assert.NotEqual(duelists[0].View.Competitive!.Prompt, duelists[1].View.Competitive!.Prompt);
+        Assert.True(judge.View.Players.Single(p => p.Id == judge.Player.Guest.UserId).IsJudge);
+
+        await duelists[0].Player.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+        await duelists[1].Player.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
+
+        var voting = await judge.Player.WaitForAsync(s => s.Phase == RoomPhase.Voting);
+        var duel = Assert.Single(voting.Competitive!.Versus!.Duels);
+        Assert.True(duel.CanVote);
+        var left = voting.Competitive.Submissions.Single(s => s.Side == "left");
+        Assert.Equal(voting.Competitive.Versus.Left, left.Prompt);
+        await judge.Player.Connection.InvokeAsync("CastVote", left.Id);
+
+        var results = await judge.Player.WaitForAsync(s => s.Phase == RoomPhase.RoundResults);
+        var winner = results.Competitive!.Submissions.Single(s => s.Side == "left");
+        Assert.Equal((1, 150), (winner.Votes, winner.Points));
+    }
+
+    [Fact]
+    public async Task Own_prompts_reach_the_players()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        await host.Connection.InvokeAsync(
+            "UpdateSettings",
+            new RoomSettingsDto(GameMode.PosterBattle, 1, 30, 15, 4, CustomPrompts: ["  A poster for our   class trip "]));
+        var hostLobby = await host.WaitForAsync(s => s.Settings.CustomPrompts is { Count: 1 });
+        Assert.Equal("A poster for our class trip", hostLobby.Settings.CustomPrompts![0]);
+
+        // The others only learn how many there are, so the prompts stay a surprise.
+        var samLobby = await sam.WaitForAsync(s => s.Settings.CustomPromptCount == 1);
+        Assert.Empty(samLobby.Settings.CustomPrompts!);
+
+        await host.Connection.InvokeAsync("StartMatch");
+        var creating = await sam.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+
+        Assert.Equal("A poster for our class trip", creating.Competitive!.Prompt);
+    }
+
     private static Composition Drawing(string stickerId) =>
         new([new CompositionItem { Id = "item-1", Kind = CompositionItemKind.Sticker, StickerId = stickerId, X = 0.5, Y = 0.5 }]);
 

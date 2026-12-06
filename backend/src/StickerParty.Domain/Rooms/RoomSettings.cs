@@ -1,4 +1,5 @@
 using StickerParty.Domain.Compositions;
+using StickerParty.Domain.Players;
 using StickerParty.Domain.Stickers;
 
 namespace StickerParty.Domain.Rooms;
@@ -12,6 +13,10 @@ namespace StickerParty.Domain.Rooms;
 /// stickers, and only those can be used.
 /// </param>
 /// <param name="FasterEachRound">Each round (or lap) gets less time than the one before.</param>
+/// <param name="CustomPrompts">
+/// Prompts the host wrote. They are dealt (in random order) before the built-in ones, in every mode
+/// that has prompts. In Versus, "Cats vs Dogs" lines become the two sides.
+/// </param>
 public sealed record RoomSettings(
     GameMode Mode,
     int Rounds,
@@ -22,7 +27,8 @@ public sealed record RoomSettings(
     bool AllowText = true,
     int MaxStickers = 0,
     int StickerPackSize = 0,
-    bool FasterEachRound = false)
+    bool FasterEachRound = false,
+    IReadOnlyList<string>? CustomPrompts = null)
 {
     public const int MinRounds = 1;
     public const int MaxRounds = 10;
@@ -34,6 +40,8 @@ public sealed record RoomSettings(
     public const int MaxPlayersLimit = 12;
     public const int MinStickerPackSize = 4;
     public const int MaxStickerPackSize = 30;
+    public const int MaxCustomPrompts = 40;
+    public const int MaxPromptLength = 100;
 
     /// <summary>The shortest a round gets when it speeds up.</summary>
     public const int MinFasterSeconds = 20;
@@ -82,6 +90,21 @@ public sealed record RoomSettings(
             errors.Add($"A sticker pack must have between {MinStickerPackSize} and {MaxStickerPackSize} stickers, or 0 for all stickers.");
         }
 
+        var prompts = CustomPrompts ?? [];
+        if (prompts.Count > MaxCustomPrompts)
+        {
+            errors.Add($"You can write at most {MaxCustomPrompts} prompts.");
+        }
+
+        if (prompts.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > MaxPromptLength || p.Any(char.IsControl)))
+        {
+            errors.Add($"Each prompt must be 1–{MaxPromptLength} characters on one line.");
+        }
+        else if (prompts.Any(p => !NameFilter.IsAllowedText(p)))
+        {
+            errors.Add("One of the prompts contains a word that is not allowed.");
+        }
+
         if (Mode == GameMode.MissingPiece && MaxStickers is > 0 and < GameTiming.MissingPieceAdd)
         {
             errors.Add($"Missing Piece needs a sticker limit of at least {GameTiming.MissingPieceAdd}.");
@@ -89,6 +112,14 @@ public sealed record RoomSettings(
 
         return errors;
     }
+
+    /// <summary>Tidies the host's prompts: trimmed, single spaces, no blanks and no repeats.</summary>
+    public static IReadOnlyList<string> NormalizePrompts(IEnumerable<string?>? prompts) =>
+        (prompts ?? [])
+            .Select(p => string.Join(' ', (p ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Where(p => p.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     /// <summary>Creation time for a round or lap (1-based), shorter each time when <see cref="FasterEachRound"/> is on.</summary>
     public int CreationSecondsFor(int roundNumber)

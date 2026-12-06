@@ -16,6 +16,8 @@ interface StartViewProps {
   invitedCode?: string | null;
   onCreate: (nickname: string, avatar: string) => Promise<void>;
   onJoin: (nickname: string, avatar: string, code: string) => Promise<void>;
+  /** Opens the daily challenge, which needs no room. */
+  onChallenge?: (nickname: string, avatar: string) => Promise<void>;
   /** The current player, if any; an account when it has a user name. */
   guest?: Guest | null;
   onSignIn?: (session: Guest) => void;
@@ -32,6 +34,7 @@ export function StartView({
   invitedCode = null,
   onCreate,
   onJoin,
+  onChallenge,
   guest = null,
   onSignIn = () => {},
   onSignOut = () => {},
@@ -41,7 +44,7 @@ export function StartView({
   const [nickname, setNickname] = useState(initialNickname);
   const [chosenAvatar, setChosenAvatar] = useState<string | null>(initialAvatar);
   const [code, setCode] = useState(invitedCode ?? '');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | 'room' | 'challenge'>(false);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,10 +88,23 @@ export function StartView({
     }
     if (!name) return;
 
-    setBusy(true);
+    setBusy('room');
     try {
       if (room) await onJoin(name, avatar, room);
       else await onCreate(name, avatar);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      setBusy(false);
+    }
+  };
+
+  const openChallenge = async () => {
+    setError(null);
+    const name = validateNickname();
+    if (!name || !onChallenge) return;
+    setBusy('challenge');
+    try {
+      await onChallenge(name, avatar);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
       setBusy(false);
@@ -223,13 +239,37 @@ export function StartView({
           </TabPanel>
 
           <div className="start__cta">
-            <button type="submit" className="btn btn--start" disabled={busy}>
+            <button type="submit" className="btn btn--start" disabled={busy !== false}>
               <span className="btn--start__icon" aria-hidden="true">
                 ▶
               </span>
-              {busy ? busyLabel : startLabel}
+              {busy === 'room' ? busyLabel : startLabel}
             </button>
           </div>
+
+          {onChallenge && (
+            <button
+              type="button"
+              className="card start__challenge"
+              disabled={busy !== false}
+              onClick={() => void openChallenge()}
+            >
+              <span className="start__challenge-icon" aria-hidden="true">
+                📅
+              </span>
+              <span>
+                <span className="start__challenge-title">
+                  {busy === 'challenge' ? 'Opening the challenge…' : 'Daily challenge'}
+                </span>
+                <span className="start__challenge-text">
+                  A new prompt every day. Make a picture on your own and like your favourites, no room needed.
+                </span>
+              </span>
+              <span className="start__challenge-arrow" aria-hidden="true">
+                →
+              </span>
+            </button>
+          )}
         </form>
 
         <aside className="start__how card">

@@ -46,21 +46,14 @@ public sealed class GameHub(RoomService rooms, ICustomStickerStore customSticker
     public async Task SubmitComposition(Composition composition)
     {
         var userId = UserId;
-
-        // Custom stickers point at uploaded pictures; look them all up in one query.
-        var customIds = (composition?.Items ?? [])
-            .Select(item => CustomImage.TryParseStickerId(item?.StickerId, out var id) ? id : Guid.Empty)
-            .Where(id => id != Guid.Empty)
-            .Distinct()
-            .Take(Composition.MaxItems)
-            .ToList();
-        var existing = await customStickers.FindExistingImagesAsync(customIds, Context.ConnectionAborted);
-
-        var clean = Composition.Sanitize(
-            composition,
-            stickerId => StickerCatalog.Contains(stickerId) ||
-                (CustomImage.TryParseStickerId(stickerId, out var imageId) && existing.Contains(imageId)));
+        var clean = await CompositionInput.SanitizeAsync(composition, customStickers, Context.ConnectionAborted);
         await rooms.ActAsync(userId, (room, now) => room.Submit(userId, clean, now));
+    }
+
+    public Task SubmitStoryText(string text)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.SubmitStoryText(userId, text, now));
     }
 
     public Task CastVote(Guid submissionId)

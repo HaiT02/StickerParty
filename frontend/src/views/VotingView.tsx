@@ -3,7 +3,15 @@ import { CompositionView } from '../components/CompositionView';
 import { Countdown } from '../components/Countdown';
 import { PlayerList } from '../components/PlayerList';
 import type { GameActions } from '../hooks/useGameSession';
-import type { CompetitiveState, Composition, GameMode, RoomState, Submission } from '../lib/types';
+import type {
+  CompetitiveState,
+  Composition,
+  Duel,
+  GameMode,
+  RoomState,
+  Submission,
+  VersusState,
+} from '../lib/types';
 import { playSound } from '../lib/sound';
 
 interface VotingViewProps {
@@ -24,6 +32,9 @@ export function VotingView({ room, game, actions }: VotingViewProps) {
   const mode = room.matchMode ?? room.settings.mode;
   if (mode === 'secretPrompt' && actions.guess) {
     return <GuessingView room={room} game={game} guess={actions.guess} />;
+  }
+  if (game.versus) {
+    return <DuelVotingView room={room} game={game} versus={game.versus} vote={actions.vote} />;
   }
 
   const hasVoted = game.yourVote !== null;
@@ -89,6 +100,150 @@ export function VotingView({ room, game, actions }: VotingViewProps) {
         <PlayerList players={room.players} youId={room.youId} phase={room.phase} />
       </details>
     </div>
+  );
+}
+
+interface DuelVotingViewProps {
+  room: RoomState;
+  game: CompetitiveState;
+  versus: VersusState;
+  vote: GameActions['vote'];
+}
+
+/** Versus: one vote per duel, for the side that did it best. */
+function DuelVotingView({ room, game, versus, vote }: DuelVotingViewProps) {
+  const votable = versus.duels.filter((d) => d.canVote);
+  const voted = votable.filter((d) => d.yourVote !== null).length;
+
+  return (
+    <div className="phase">
+      <div className="prompt-banner">
+        <div>
+          <p className="prompt-banner__kicker">Pick the winner of each duel</p>
+          <p className="prompt-banner__prompt">
+            {versus.left} <span className="versus-vs">vs</span> {versus.right}
+          </p>
+        </div>
+        <Countdown endsAt={room.phaseEndsAt} serverNow={room.serverNow} label="Voting time left" />
+      </div>
+
+      <p className="phase__hint" aria-live="polite">
+        {votable.length === 0
+          ? 'You can’t vote in your own duel: sit back while the others pick the winners.'
+          : voted === votable.length
+            ? 'All votes cast! Waiting for everyone else…'
+            : `Vote for the side that did it best in each duel (${voted} of ${votable.length} voted). The pictures are anonymous.`}
+      </p>
+
+      <ul className="duels">
+        {versus.duels.map((duel) => (
+          <DuelCard
+            key={duel.number}
+            duel={duel}
+            versus={versus}
+            submissions={game.submissions}
+            onVote={vote}
+          />
+        ))}
+      </ul>
+
+      <details className="card status-details">
+        <summary>Who has voted?</summary>
+        <PlayerList players={room.players} youId={room.youId} phase={room.phase} />
+      </details>
+    </div>
+  );
+}
+
+interface DuelCardProps {
+  duel: Duel;
+  versus: VersusState;
+  submissions: Submission[];
+  /** While voting; leave out to show the results. */
+  onVote?: (submissionId: string) => Promise<void>;
+}
+
+/** One Versus duel: the two sides next to each other, with vote buttons or the result. */
+export function DuelCard({ duel, versus, submissions, onVote }: DuelCardProps) {
+  const sides = (['left', 'right'] as const).map((side) => ({
+    side,
+    name: side === 'left' ? versus.left : versus.right,
+    submission: submissions.find((s) => s.duel === duel.number && s.side === side) ?? null,
+  }));
+  const results = !onVote;
+  const [leftVotes, rightVotes] = sides.map((s) => s.submission?.votes ?? 0);
+  const winner = !results
+    ? null
+    : sides.filter((s) => s.submission).length === 1
+      ? sides.find((s) => s.submission)!.side
+      : leftVotes === rightVotes
+        ? null
+        : leftVotes! > rightVotes!
+          ? 'left'
+          : 'right';
+
+  return (
+    <li className={`card duel ${duel.isYours ? 'duel--yours' : ''}`}>
+      <p className="duel__title">
+        Duel {duel.number}
+        {duel.isYours && <span className="badge">Your duel</span>}
+        {results && !winner && sides.every((s) => s.submission) && <span className="badge">Draw</span>}
+      </p>
+      <div className="duel__sides">
+        {sides.map(({ side, name, submission }, i) => {
+          const chosen = submission !== null && duel.yourVote === submission.id;
+          return (
+            <div key={side} className={`duel__side ${winner === side ? 'duel__side--winner' : ''}`}>
+              {i === 1 && (
+                <span className="duel__vs" aria-hidden="true">
+                  VS
+                </span>
+              )}
+              <p className="duel__name">
+                {winner === side && <span aria-hidden="true">🏆 </span>}
+                {name}
+              </p>
+              {submission ? (
+                <CompositionView
+                  composition={submission.composition}
+                  label={`${name} in duel ${duel.number}`}
+                />
+              ) : (
+                <p className="duel__empty muted">Nothing made in time</p>
+              )}
+              {results && submission && (
+                <p className="duel__result small">
+                  <strong>{submission.authorNickname}</strong> · {submission.votes ?? 0} vote
+                  {submission.votes === 1 ? '' : 's'} · +{submission.points ?? 0}
+                </p>
+              )}
+              {!results && submission && duel.canVote && (
+                <button
+                  type="button"
+                  className={`btn btn--small ${chosen ? 'btn--yellow' : ''}`}
+                  aria-pressed={chosen}
+                  disabled={duel.yourVote !== null}
+                  onClick={() => {
+                    playSound('select');
+                    void onVote?.(submission.id);
+                  }}
+                >
+                  {chosen ? '★ Your vote' : `Vote ${name}`}
+                </button>
+              )}
+              {!results && submission?.isYours && <span className="badge">Yours</span>}
+            </div>
+          );
+        })}
+      </div>
+      {!results && !duel.canVote && (
+        <p className="muted small duel__note">
+          {duel.isYours
+            ? 'The others decide who wins your duel.'
+            : 'Only one side made something, so it wins without a vote.'}
+        </p>
+      )}
+    </li>
   );
 }
 

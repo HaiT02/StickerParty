@@ -3,6 +3,8 @@ import { Doodles, Logo } from './components/Decorations';
 import { SoundToggle } from './components/SoundToggle';
 import { useGameSession, type ConnectionStatus } from './hooks/useGameSession';
 import { loadProfile, roomCodeFromLocation } from './lib/identity';
+import type { Guest } from './lib/types';
+import { ChallengeView } from './views/ChallengeView';
 import { GameScreen } from './views/GameScreen';
 import { StartView } from './views/StartView';
 
@@ -17,6 +19,8 @@ export default function App() {
   const { room, status, guest } = session;
   const invitedCode = useMemo(() => roomCodeFromLocation(window.location), []);
   const [profile] = useState(loadProfile);
+  const [challengeGuest, setChallengeGuest] = useState<Guest | null>(null);
+  const inChallenge = !room && challengeGuest !== null;
 
   const enter = async (work: () => Promise<void>) => {
     await work();
@@ -34,7 +38,7 @@ export default function App() {
       <Doodles />
 
       <header className="app-header">
-        {room ? <Logo /> : <span />}
+        {room || inChallenge ? <Logo /> : <span />}
         {room && (
           <span className="badge badge--room">
             Room <strong>{room.code}</strong>
@@ -51,6 +55,8 @@ export default function App() {
       <main id="main" tabIndex={-1}>
         {room ? (
           <GameScreen room={room} actions={session} />
+        ) : inChallenge ? (
+          <ChallengeView guest={challengeGuest} onBack={() => setChallengeGuest(null)} />
         ) : (
           <StartView
             initialNickname={guest?.nickname ?? profile.nickname}
@@ -58,6 +64,9 @@ export default function App() {
             invitedCode={invitedCode}
             onCreate={(nickname, avatar) => enter(() => session.createRoom(nickname, avatar))}
             onJoin={(nickname, avatar, code) => enter(() => session.joinRoom(nickname, avatar, code))}
+            onChallenge={async (nickname, avatar) =>
+              setChallengeGuest(await session.ensureGuest(nickname, avatar))
+            }
             guest={guest}
             onSignIn={session.signIn}
             onSignOut={session.signOut}

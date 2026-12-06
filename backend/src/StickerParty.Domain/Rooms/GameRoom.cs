@@ -23,6 +23,7 @@ public enum RoomPhase
 ///
 /// Round-based modes: Lobby → Creating → Voting → RoundResults → (next round …) → MatchOver
 /// Chain modes:       Lobby → Creating (one turn per player) … → ChainReveal → MatchOver
+///                    (Story Mode alternates picture turns and writing turns)
 /// Exquisite Stickers: Lobby → Creating (head, body, legs) → ChainReveal (one creature at a time) → MatchOver
 ///
 /// The class is not thread-safe. Callers must hold <see cref="SyncRoot"/> while
@@ -33,6 +34,7 @@ public sealed class GameRoom
     private readonly List<Player> _players = [];
     private readonly IPromptSource _prompts;
     private readonly IGameContent _content;
+    private IPromptSource? _matchPrompts;
     private CompletedMatch? _pendingCompletedMatch;
 
     public GameRoom(
@@ -87,6 +89,9 @@ public sealed class GameRoom
     private IEnumerable<Player> ActivePlayers => _players.Where(p => !p.HasLeft);
 
     private IEnumerable<Player> PresentPlayers => _players.Where(p => p.IsPresent);
+
+    /// <summary>The prompts for the running match: the host's own first, then the built-in ones.</summary>
+    private IPromptSource Prompts => _matchPrompts ?? _prompts;
 
     public Player? FindPlayer(Guid playerId) => _players.Find(p => p.Id == playerId);
 
@@ -195,6 +200,7 @@ public sealed class GameRoom
         ArgumentNullException.ThrowIfNull(settings);
         RequireHost(requestedBy);
         RequirePhase("Settings are locked while a match is running.", RoomPhase.Lobby, RoomPhase.MatchOver);
+        settings = settings with { CustomPrompts = RoomSettings.NormalizePrompts(settings.CustomPrompts) };
         settings.EnsureValid();
 
         if (settings.MaxPlayers < ActivePlayers.Count())
@@ -218,12 +224,20 @@ public sealed class GameRoom
             throw new GameRuleException(ErrorCodes.NotEnoughPlayers, $"At least {RoomSettings.MinPlayers} connected players are needed to start.");
         }
 
+        if (present.Count < GameModes.MinPlayers(Settings.Mode))
+        {
+            throw new GameRuleException(
+                ErrorCodes.NotEnoughPlayers,
+                $"Versus needs at least {GameModes.MinPlayers(Settings.Mode)} players: two to duel and someone to judge.");
+        }
+
         foreach (var player in _players)
         {
             player.Score = 0;
         }
 
         CurrentMatch = new Match(Guid.NewGuid(), Settings, now);
+        _matchPrompts = new CustomFirstPromptSource(_content.Shuffle(Settings.CustomPrompts ?? []), _prompts);
         Touch(now);
 
         var order = present.Select(p => p.Id).ToList();
@@ -234,7 +248,8 @@ public sealed class GameRoom
                 break;
             case MatchFlow.Chain:
                 var totalTurns = Math.Min(order.Count * Settings.Rounds, GameTiming.MaxTelephoneTurns);
-                CurrentMatch.Chain = new TelephoneChain(_prompts.Next(), order, totalTurns);
+                var isStory = Settings.Mode == GameMode.Story;
+                CurrentMatch.Chain = new TelephoneChain(Prompts.Next(isStory ? PromptKind.Story : PromptKind.General), order, totalTurns, isStory);
                 BeginTurn(0, now);
                 break;
             case MatchFlow.Sections:
@@ -301,6 +316,11 @@ public sealed class GameRoom
             case MatchFlow.Rounds:
             {
                 var round = match.CurrentRound!;
+                if (!round.IsCreator(player.Id))
+                {
+                    throw new GameRuleException(ErrorCodes.NotYourTurn, "You are the judge this round. Wait for the duels, then vote.");
+                }
+
                 if (round.HasSubmitted(player.Id))
                 {
                     throw new GameRuleException(ErrorCodes.AlreadySubmitted, "You have already submitted this round.");
@@ -325,7 +345,14 @@ public sealed class GameRoom
                     throw new GameRuleException(ErrorCodes.NotYourTurn, "It is not your turn yet.");
                 }
 
-                CheckRules(match.Settings, chain.LatestComposition, composition, chain.StickerPack);
+                if (chain.IsTextTurn)
+                {
+                    throw new GameRuleException(ErrorCodes.WrongPhase, "This turn is for writing what happens next.");
+                }
+
+                // Story pictures start from a blank page; the other chain modes continue the picture.
+                var previous = chain.IsStory ? Composition.Empty : chain.LatestComposition;
+                CheckRules(match.Settings, previous, composition, chain.StickerPack);
                 if (match.Mode == GameMode.MissingPiece)
                 {
                     CheckMissingPiece(chain.LatestComposition, composition);
@@ -360,6 +387,43 @@ public sealed class GameRoom
         }
     }
 
+    /// <summary>Story Mode: write what happens next in the story.</summary>
+    public void SubmitStoryText(Guid userId, string text, DateTimeOffset now)
+    {
+        var player = RequireMember(userId);
+        RequirePhase("Submissions are closed.", RoomPhase.Creating);
+
+        if (CurrentMatch!.Chain is not { IsStory: true } chain)
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "Only Story Mode has writing turns.");
+        }
+
+        if (chain.ActivePlayerId != player.Id)
+        {
+            throw new GameRuleException(ErrorCodes.NotYourTurn, "It is not your turn yet.");
+        }
+
+        if (!chain.IsTextTurn)
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "This turn is for making a picture.");
+        }
+
+        var line = string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (line.Length is 0 or > GameTiming.MaxStoryTextLength || line.Any(char.IsControl))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, $"Write 1–{GameTiming.MaxStoryTextLength} characters.");
+        }
+
+        if (!NameFilter.IsAllowedText(line))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "Keep it friendly: that word is not allowed.");
+        }
+
+        Touch(now);
+        chain.AddLink(new ChainLink(Guid.NewGuid(), chain.TurnIndex + 1, player.Id, Composition.Empty, Skipped: false, now, line));
+        BeginTurn(chain.TurnIndex + 1, now);
+    }
+
     public void CastVote(Guid voterId, Guid submissionId, DateTimeOffset now)
     {
         var voter = RequireMember(voterId);
@@ -379,12 +443,45 @@ public sealed class GameRoom
             throw new GameRuleException(ErrorCodes.SelfVote, "You cannot vote for your own creation.");
         }
 
+        if (round.IsVersus)
+        {
+            CastDuelVote(round, voter, submission, now);
+            return;
+        }
+
         if (round.HasVoted(voter.Id))
         {
             throw new GameRuleException(ErrorCodes.AlreadyVoted, "You have already voted this round.");
         }
 
         round.AddVote(new Vote(voter.Id, submission.Id, now));
+        Touch(now);
+
+        if (EveryoneHasVoted(round))
+        {
+            EndVoting(now);
+        }
+    }
+
+    private void CastDuelVote(CompetitiveRound round, Player voter, Submission submission, DateTimeOffset now)
+    {
+        var duel = round.DuelOf(submission.AuthorId)!;
+        if (duel.Has(voter.Id))
+        {
+            throw new GameRuleException(ErrorCodes.SelfVote, "You cannot vote in your own duel.");
+        }
+
+        if (!round.VotableDuels.Contains(duel))
+        {
+            throw new GameRuleException(ErrorCodes.UnknownSubmission, "Only one side made something in that duel, so it wins without a vote.");
+        }
+
+        if (round.DuelVoteBy(voter.Id, duel.Number) is not null)
+        {
+            throw new GameRuleException(ErrorCodes.AlreadyVoted, "You have already voted in this duel.");
+        }
+
+        round.AddDuelVote(duel.Number, new Vote(voter.Id, submission.Id, now));
         Touch(now);
 
         if (EveryoneHasVoted(round))
@@ -527,15 +624,16 @@ public sealed class GameRoom
         var round = match.Mode switch
         {
             GameMode.CompleteThePicture => SceneRound(number, pack),
-            GameMode.StickerFashion => new CompetitiveRound(number, _prompts.Next(PromptKind.Fashion))
+            GameMode.StickerFashion => new CompetitiveRound(number, Prompts.Next(PromptKind.Fashion))
             {
                 Base = _content.NextModel(),
                 StickerPack = pack,
             },
             GameMode.KnockOff => KnockOffRound(number, pack, now.Add(GameTiming.KnockOffPeek(seconds))),
-            GameMode.PosterBattle => new CompetitiveRound(number, _prompts.Next(PromptKind.Poster)) { StickerPack = pack },
+            GameMode.PosterBattle => new CompetitiveRound(number, Prompts.Next(PromptKind.Poster)) { StickerPack = pack },
             GameMode.SecretPrompt => SecretRound(number, pack),
-            _ => new CompetitiveRound(number, _prompts.Next()) { StickerPack = pack },
+            GameMode.Versus => VersusRound(number, pack),
+            _ => new CompetitiveRound(number, Prompts.Next()) { StickerPack = pack },
         };
 
         match.AddRound(round);
@@ -582,13 +680,48 @@ public sealed class GameRoom
         };
     }
 
+    private CompetitiveRound VersusRound(int number, IReadOnlyList<string>? pack)
+    {
+        var matchup = Prompts.Next(PromptKind.Versus);
+        if (!VersusSides.TryParse(matchup, out var sides))
+        {
+            matchup = BuiltInPrompts.Versus[0];
+            VersusSides.TryParse(matchup, out sides);
+        }
+
+        // With an odd number of players one judges; it goes to whoever has judged the least so far.
+        var timesJudged = CurrentMatch!.Rounds.SelectMany(r => r.Duels is null ? [] : JudgesOf(r)).ToLookup(id => id);
+        var players = _content.Shuffle(PresentPlayers.Select(p => p.Id))
+            .OrderBy(id => timesJudged[id].Count())
+            .ToList();
+        if (players.Count % 2 == 1)
+        {
+            players.RemoveAt(0);
+        }
+
+        var duels = players
+            .Chunk(2)
+            .Select((pair, i) => new Duel(i + 1, pair[0], pair[1]))
+            .ToList();
+
+        return new CompetitiveRound(number, $"{sides.Left} vs {sides.Right}")
+        {
+            Sides = sides,
+            Duels = duels,
+            StickerPack = pack,
+        };
+    }
+
+    private IEnumerable<Guid> JudgesOf(CompetitiveRound round) =>
+        _players.Select(p => p.Id).Where(id => round.DuelOf(id) is null);
+
     /// <summary>Different prompts from one deck (a deck can repeat once it has run out).</summary>
     private List<string> DistinctPrompts(PromptKind kind, int count)
     {
         var prompts = new List<string>(count);
         for (var attempts = 0; prompts.Count < count && attempts < count * 4; attempts++)
         {
-            var prompt = _prompts.Next(kind);
+            var prompt = Prompts.Next(kind);
             if (!prompts.Contains(prompt, StringComparer.OrdinalIgnoreCase))
             {
                 prompts.Add(prompt);
@@ -598,7 +731,7 @@ public sealed class GameRoom
         // A tiny deck could run dry; number the extras rather than repeat them.
         for (var i = prompts.Count; i < count; i++)
         {
-            prompts.Add($"{_prompts.Next(kind)} ({i + 1})");
+            prompts.Add($"{Prompts.Next(kind)} ({i + 1})");
         }
 
         return prompts;
@@ -630,13 +763,28 @@ public sealed class GameRoom
     private void EndVoting(DateTimeOffset now)
     {
         var round = CurrentMatch!.CurrentRound!;
-        var points = round.IsSecret
-            ? ScoreCalculator.CalculateGuessPoints(
+        IReadOnlyDictionary<Guid, int> points;
+        if (round.IsSecret)
+        {
+            points = ScoreCalculator.CalculateGuessPoints(
                 round.Submissions.Select(s => (s.Id, s.AuthorId, round.CorrectOptionFor(s))),
-                round.Guesses.Select(g => (g.GuesserId, g.SubmissionId, g.Option)))
-            : ScoreCalculator.CalculateRoundPoints(
+                round.Guesses.Select(g => (g.GuesserId, g.SubmissionId, g.Option)));
+        }
+        else if (round.IsVersus)
+        {
+            points = ScoreCalculator.CalculateDuelPoints(
+                round.Duels!.Select(d => (IReadOnlyList<(Guid, Guid)>)round.Submissions
+                    .Where(s => d.Has(s.AuthorId))
+                    .Select(s => (s.Id, s.AuthorId))
+                    .ToList()),
+                round.Votes.Select(v => v.SubmissionId));
+        }
+        else
+        {
+            points = ScoreCalculator.CalculateRoundPoints(
                 round.Submissions.Select(s => (s.Id, s.AuthorId)),
                 round.Votes.Select(v => v.SubmissionId));
+        }
 
         foreach (var (playerId, awarded) in points)
         {
@@ -671,7 +819,7 @@ public sealed class GameRoom
 
     private bool EveryoneHasSubmitted(CompetitiveRound round)
     {
-        var present = PresentPlayers.ToList();
+        var present = PresentPlayers.Where(p => round.IsCreator(p.Id)).ToList();
         return present.Count > 0 && present.TrueForAll(p => round.HasSubmitted(p.Id));
     }
 
@@ -681,6 +829,11 @@ public sealed class GameRoom
         if (present.Count == 0)
         {
             return false;
+        }
+
+        if (round.IsVersus)
+        {
+            return present.TrueForAll(p => round.HasVotedAllDuels(p.Id));
         }
 
         // A player can only vote if there is a creation by someone else.
@@ -709,15 +862,18 @@ public sealed class GameRoom
         }
 
         chain.TurnIndex = turnIndex;
-        chain.StickerPack = DealStickerPack(CurrentMatch.Settings);
+        chain.StickerPack = chain.IsTextTurn ? null : DealStickerPack(CurrentMatch.Settings);
+        var seconds = CurrentMatch.Settings.CreationSecondsFor(chain.Lap);
         Phase = RoomPhase.Creating;
-        PhaseEndsAt = now.AddSeconds(CurrentMatch.Settings.CreationSecondsFor(chain.Lap));
+        PhaseEndsAt = now.AddSeconds(chain.IsTextTurn ? Math.Min(seconds, GameTiming.StoryWritingSeconds) : seconds);
     }
 
     private void TimeOutTurn(DateTimeOffset now)
     {
         var chain = CurrentMatch!.Chain!;
-        chain.AddLink(new ChainLink(Guid.NewGuid(), chain.TurnIndex + 1, chain.ActivePlayerId, chain.LatestComposition, Skipped: true, now));
+        // A missed turn carries the picture forward; in Story Mode it just leaves a gap.
+        var carried = chain.IsStory ? Composition.Empty : chain.LatestComposition;
+        chain.AddLink(new ChainLink(Guid.NewGuid(), chain.TurnIndex + 1, chain.ActivePlayerId, carried, Skipped: true, now, chain.IsTextTurn ? string.Empty : null));
         BeginTurn(chain.TurnIndex + 1, now);
     }
 
@@ -909,9 +1065,10 @@ public sealed class GameRoom
         else if (match.Chain is { } chain)
         {
             rounds = [new CompletedRound(1, chain.Prompt)];
+            // Story text is saved as a picture with just the words, so the archive has one format.
             submissions = chain.Links
                 .Where(l => !l.Skipped)
-                .Select(l => new CompletedSubmission(l.Id, l.TurnNumber, l.PlayerId, l.Composition, l.CreatedAt))
+                .Select(l => new CompletedSubmission(l.Id, l.TurnNumber, l.PlayerId, l.IsText ? TextPicture(l.Text!) : l.Composition, l.CreatedAt))
                 .ToList();
             votes = [];
         }
@@ -933,6 +1090,9 @@ public sealed class GameRoom
         };
         return new CompletedMatch(match.Id, Id, Code, match.Mode, roundCount, match.StartedAt, endedAt, rounds, submissions, votes, GetStandings());
     }
+
+    private static Composition TextPicture(string text) =>
+        new([new CompositionItem { Id = "story-text", Kind = CompositionItemKind.Text, Text = text, Color = Composition.DefaultTextColor }]);
 
     // ---------------------------------------------------------------- helpers
 

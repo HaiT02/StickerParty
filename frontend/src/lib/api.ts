@@ -1,5 +1,8 @@
 import type {
   Account,
+  Challenge,
+  ChallengeEntry,
+  Composition,
   AvatarOption,
   Guest,
   ImageUpload,
@@ -125,4 +128,15 @@ export const api = {
   getMatches: (code: string) => request<MatchSummary[]>(`/api/rooms/${encodeURIComponent(code)}/matches`),
 
   getStickers: () => request<Sticker[]>('/api/stickers'),
+
+  challenge: (token: string) => request<Challenge>('/api/challenge', { token }),
+
+  enterChallenge: (token: string, composition: Composition) =>
+    request<ChallengeEntry>('/api/challenge/entries', { method: 'POST', body: { composition }, token }),
+
+  likeChallengeEntry: (token: string, id: string, liked: boolean) =>
+    request<void>(`/api/challenge/entries/${encodeURIComponent(id)}/like`, {
+      method: liked ? 'PUT' : 'DELETE',
+      token,
+    }),
 };

@@ -22,6 +22,63 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.ChallengeEntryEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Avatar")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CompositionJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Nickname")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Day", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ChallengeEntries", (string)null);
+                });
+
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.ChallengeLikeEntity", b =>
+                {
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("EntryId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ChallengeLikes", (string)null);
+                });
+
             modelBuilder.Entity("StickerParty.Infrastructure.Persistence.GameRoomEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -819,6 +876,30 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                     b.ToTable("Votes", (string)null);
                 });
 
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.ChallengeEntryEntity", b =>
+                {
+                    b.HasOne("StickerParty.Infrastructure.Persistence.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.ChallengeLikeEntity", b =>
+                {
+                    b.HasOne("StickerParty.Infrastructure.Persistence.ChallengeEntryEntity", null)
+                        .WithMany("Likes")
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StickerParty.Infrastructure.Persistence.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StickerParty.Infrastructure.Persistence.GameRoomEntity", b =>
                 {
                     b.HasOne("StickerParty.Infrastructure.Persistence.UserEntity", "HostUser")
@@ -934,6 +1015,11 @@ namespace StickerParty.Infrastructure.Persistence.Migrations
                         .HasForeignKey("VoterUserId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("StickerParty.Infrastructure.Persistence.ChallengeEntryEntity", b =>
+                {
+                    b.Navigation("Likes");
                 });
 
             modelBuilder.Entity("StickerParty.Infrastructure.Persistence.GameRoomEntity", b =>

@@ -2165,3 +2165,269 @@ dialog.dialog--fullscreen {
 .creature__credits {
   margin: 0;
 }
+
+/* --------------------------------------------------------------- own prompts */
+
+.settings__prompts {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 2px dashed var(--sand);
+}
+.settings__prompts-title {
+  font-size: 1.05rem;
+  margin: 0 0 0.2rem;
+}
+.settings__prompts-input {
+  width: 100%;
+  min-height: 5.5rem;
+  resize: vertical;
+  font-family: var(--font-body);
+  line-height: 1.4;
+}
+.settings__prompts-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+.settings__prompts-bar > :first-child {
+  margin-right: auto;
+}
+.settings__prompts-note {
+  margin: 1rem 0 0;
+  padding: 0.5rem 0.8rem;
+  background: var(--lavender);
+  border-radius: var(--sketch-radius-small);
+}
+
+/* --------------------------------------------------------------- versus */
+
+.versus-note {
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  background: var(--pink);
+  border: 2px solid var(--ink);
+  border-radius: var(--sketch-radius-small);
+}
+.versus-vs {
+  font-size: 0.75em;
+  color: var(--ink-soft);
+  margin: 0 0.2em;
+}
+.judge {
+  display: grid;
+  gap: 0.6rem;
+}
+.judge__title {
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  margin: 0;
+}
+.duels {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+  gap: 1.5rem;
+}
+.duel {
+  padding: 0.9rem;
+  display: grid;
+  gap: 0.6rem;
+  animation: pop-in 0.35s ease-out both;
+}
+.duel--yours {
+  background: #f4fbf7;
+}
+.duel__title {
+  font-family: var(--font-hand);
+  font-size: 1.35rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.duel__sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.4rem;
+}
+.duel__side {
+  position: relative;
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  justify-items: stretch;
+}
+.duel__side > .btn,
+.duel__side > .badge {
+  justify-self: center;
+}
+.duel__side--winner .stage {
+  outline: 4px solid var(--yellow-strong);
+  outline-offset: 2px;
+}
+.duel__name {
+  font-family: var(--font-hand);
+  font-size: 1.3rem;
+  text-align: center;
+  margin: 0;
+}
+.duel__vs {
+  position: absolute;
+  left: -1.4rem;
+  top: 45%;
+  width: 1.4rem;
+  text-align: center;
+  font-family: var(--font-hand);
+  font-weight: 700;
+  color: var(--error);
+}
+.duel__empty {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--sand);
+  border-radius: var(--sketch-radius-small);
+  margin: 0;
+}
+.duel__result,
+.duel__note {
+  margin: 0;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------- story mode */
+
+.story-write {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.story-write__cue {
+  padding: 0.9rem;
+}
+.story-write__opening {
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  margin: 0;
+}
+.story-write__form {
+  display: grid;
+  gap: 0.6rem;
+}
+.story-write__input {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-hand);
+  font-size: 1.3rem;
+}
+.story-write__form .btn {
+  justify-self: start;
+}
+.chain__link--text {
+  background: #fff8dc;
+}
+.chain__text {
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  line-height: 1.3;
+  margin: 0.4rem 0;
+  min-height: 4rem;
+}
+@media (max-width: 700px) {
+  .story-write {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --------------------------------------------------------------- daily challenge */
+
+.start__challenge {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  margin-top: 1.25rem;
+  padding: 0.9rem 1.1rem;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--mint);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.start__challenge:hover:not(:disabled) {
+  transform: rotate(-0.6deg) scale(1.01);
+}
+.start__challenge:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.start__challenge-icon {
+  font-size: 1.8rem;
+}
+.start__challenge-title {
+  display: block;
+  font-family: var(--font-hand);
+  font-size: 1.4rem;
+}
+.start__challenge-text {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+.start__challenge-arrow {
+  margin-left: auto;
+  font-size: 1.4rem;
+}
+.challenge {
+  display: grid;
+  gap: 1.25rem;
+}
+.challenge__clock {
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.challenge__yours {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) 1fr;
+  gap: 1.25rem;
+  align-items: center;
+}
+.challenge__yours-title {
+  font-family: var(--font-hand);
+  font-size: 1.6rem;
+  margin: 0;
+}
+.challenge__gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.challenge__gallery-head h3 {
+  margin: 0;
+}
+.challenge__author {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.challenge__like--on {
+  background: var(--pink);
+}
+.challenge__likes {
+  font-weight: 700;
+}
+.challenge__yesterday .gallery {
+  margin-top: 0.8rem;
+}
+@media (max-width: 600px) {
+  .challenge__yours {
+    grid-template-columns: 1fr;
+  }
+}

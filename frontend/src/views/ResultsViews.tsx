@@ -5,7 +5,7 @@ import type { GameActions } from '../hooks/useGameSession';
 import type { CompetitiveState, Player, RoomState, Standing, Submission } from '../lib/types';
 import { CreatureGallery } from './ExquisiteViews';
 import { ChainStrip } from './TelephoneViews';
-import { ReferenceCard } from './VotingView';
+import { DuelCard, ReferenceCard } from './VotingView';
 
 interface SubmissionCardProps {
   submission: Submission;
@@ -114,6 +114,12 @@ export function RoundResultsView({ room, game, actions }: RoundResultsViewProps)
 
       {game.submissions.length === 0 ? (
         <p className="card">Nobody submitted anything this round. Blank pages all around!</p>
+      ) : game.versus ? (
+        <ul className="duels">
+          {game.versus.duels.map((duel) => (
+            <DuelCard key={duel.number} duel={duel} versus={game.versus!} submissions={game.submissions} />
+          ))}
+        </ul>
       ) : (
         <ul className="gallery">
           {game.submissions.map((s) => (
@@ -173,7 +179,7 @@ export function MatchOverView({ room, actions }: MatchOverViewProps) {
           <p className="phase__hint">
             The story started with <strong>“{telephone.prompt}”</strong>. Here is how it turned out:
           </p>
-          <ChainStrip links={telephone.revealedLinks} />
+          <ChainStrip links={telephone.revealedLinks} story={room.matchMode === 'story'} />
         </>
       ) : (
         <>

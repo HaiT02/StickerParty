@@ -28,6 +28,12 @@ public enum GameMode
 
     /// <summary>Telephone where every turn takes something away and adds two new things.</summary>
     MissingPiece,
+
+    /// <summary>Two players get opposite sides ("Cats vs Dogs"), the others vote for the winner of each duel.</summary>
+    Versus,
+
+    /// <summary>A story that alternates between pictures and short written continuations.</summary>
+    Story,
 }
 
 /// <summary>How a mode runs. Modes that share a flow share most of their rules.</summary>
@@ -47,13 +53,16 @@ public static class GameModes
 {
     public static MatchFlow FlowOf(GameMode mode) => mode switch
     {
-        GameMode.Telephone or GameMode.MissingPiece => MatchFlow.Chain,
+        GameMode.Telephone or GameMode.MissingPiece or GameMode.Story => MatchFlow.Chain,
         GameMode.ExquisiteStickers => MatchFlow.Sections,
         _ => MatchFlow.Rounds,
     };
 
     /// <summary>Modes with points and a winner. The others are about the reveal.</summary>
     public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds;
+
+    /// <summary>Fewest players a mode needs: a Versus duel needs someone else to judge it.</summary>
+    public static int MinPlayers(GameMode mode) => mode == GameMode.Versus ? 3 : RoomSettings.MinPlayers;
 
     public static IReadOnlyList<GameMode> Scored { get; } = Enum.GetValues<GameMode>().Where(IsScored).ToArray();
 }

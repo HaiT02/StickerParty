@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using StickerParty.Domain.Abstractions;
 using StickerParty.Domain.Compositions;
 using StickerParty.Domain.Matches;
 using StickerParty.Domain.Players;
@@ -58,6 +59,39 @@ public sealed record MatchSummaryResponse(Guid MatchId, GameMode Mode, int Round
         new(summary.MatchId, summary.Mode, summary.RoundCount, summary.EndedAt, summary.Standings.Select(StandingDto.From).ToList());
 }
 
+// ------------------------------------------------------------------ Community Challenge
+
+public sealed record ChallengeEntryRequest([Required] Composition Composition);
+
+public sealed record ChallengeEntryDto(
+    Guid Id,
+    string Nickname,
+    string Avatar,
+    Composition Composition,
+    int Likes,
+    bool LikedByYou,
+    bool IsYours,
+    DateTimeOffset CreatedAt)
+{
+    public static ChallengeEntryDto From(ChallengeEntry entry, Guid viewerId) =>
+        new(entry.Id, entry.Nickname, entry.Avatar, entry.Composition, entry.Likes, entry.LikedByViewer, entry.UserId == viewerId, entry.CreatedAt);
+}
+
+/// <summary>Yesterday's prompt and its most liked pictures.</summary>
+public sealed record ChallengePodiumDto(DateOnly Day, string Prompt, IReadOnlyList<ChallengeEntryDto> Top);
+
+/// <param name="YourEntry">Your picture for today, if you have made one.</param>
+/// <param name="Entries">Today's gallery, most liked first.</param>
+public sealed record ChallengeResponse(
+    DateOnly Day,
+    string Prompt,
+    DateTimeOffset EndsAt,
+    DateTimeOffset ServerNow,
+    ChallengeEntryDto? YourEntry,
+    IReadOnlyList<ChallengeEntryDto> Entries,
+    int EntryCount,
+    ChallengePodiumDto? Yesterday);
+
 // ------------------------------------------------------------------ real-time (SignalR)
 
 public sealed record RoomSettingsDto(
@@ -70,9 +104,15 @@ public sealed record RoomSettingsDto(
     bool AllowText = true,
     int MaxStickers = 0,
     int StickerPackSize = 0,
-    bool FasterEachRound = false)
+    bool FasterEachRound = false,
+    IReadOnlyList<string>? CustomPrompts = null,
+    int CustomPromptCount = 0)
 {
-    public static RoomSettingsDto From(RoomSettings settings) =>
+    /// <param name="includePrompts">
+    /// Only the host sees the prompts they wrote; the others only see how many there are, so the
+    /// prompts are still a surprise.
+    /// </param>
+    public static RoomSettingsDto From(RoomSettings settings, bool includePrompts = true) =>
         new(
             settings.Mode,
             settings.Rounds,
@@ -83,10 +123,12 @@ public sealed record RoomSettingsDto(
             settings.AllowText,
             settings.MaxStickers,
             settings.StickerPackSize,
-            settings.FasterEachRound);
+            settings.FasterEachRound,
+            includePrompts ? settings.CustomPrompts ?? [] : [],
+            settings.CustomPrompts?.Count ?? 0);
 
     public RoomSettings ToDomain() =>
-        new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers, AllowText, MaxStickers, StickerPackSize, FasterEachRound);
+        new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers, AllowText, MaxStickers, StickerPackSize, FasterEachRound, CustomPrompts);
 }
 
 public sealed record PlayerDto(
@@ -99,7 +141,8 @@ public sealed record PlayerDto(
     int Score,
     bool HasSubmitted,
     bool HasVoted,
-    bool IsActiveTurn);
+    bool IsActiveTurn,
+    bool IsJudge = false);
 
 /// <summary>
 /// Everything one player needs to render the room. Built per viewer so that hidden
@@ -133,7 +176,9 @@ public sealed record SubmissionDto(
     int? Votes,
     int? Points,
     int? YourGuess = null,
-    string? Prompt = null);
+    string? Prompt = null,
+    int? Duel = null,
+    string? Side = null);
 
 public sealed record HighlightDto(int RoundNumber, string Prompt, SubmissionDto Submission);
 
@@ -156,9 +201,24 @@ public sealed record CompetitiveStateDto(
     Composition? Reference = null,
     DateTimeOffset? ReferenceVisibleUntil = null,
     IReadOnlyList<string>? StickerPack = null,
-    IReadOnlyList<string>? PromptOptions = null);
+    IReadOnlyList<string>? PromptOptions = null,
+    VersusDto? Versus = null);
 
-public sealed record ChainLinkDto(int TurnNumber, Guid PlayerId, string Nickname, Composition Composition, bool Skipped);
+/// <param name="YourSide">"left" or "right", or null when you judge this round.</param>
+public sealed record VersusDto(string Left, string Right, string? YourSide, IReadOnlyList<DuelDto> Duels);
+
+/// <param name="IsYours">You are one of the two players in this duel.</param>
+/// <param name="CanVote">Both sides made something and it is not your duel.</param>
+/// <param name="YourVote">The creation you voted for in this duel.</param>
+public sealed record DuelDto(int Number, bool IsYours, bool CanVote, Guid? YourVote);
+
+/// <param name="Text">Story Mode: the written part, for writing turns.</param>
+public sealed record ChainLinkDto(int TurnNumber, Guid PlayerId, string Nickname, Composition Composition, bool Skipped, string? Text = null);
+
+/// <param name="IsTextTurn">The current turn is for writing (Story Mode).</param>
+/// <param name="TextToIllustrate">What the picture-maker illustrates: the latest written part or the opening.</param>
+/// <param name="PictureToContinue">What the writer continues from; null means continue the opening.</param>
+public sealed record StoryTurnDto(bool IsTextTurn, string? TextToIllustrate, Composition? PictureToContinue, string? Opening);
 
 public sealed record TelephoneStateDto(
     int TurnNumber,
@@ -170,7 +230,8 @@ public sealed record TelephoneStateDto(
     Composition? StartingComposition,
     IReadOnlyList<ChainLinkDto> RevealedLinks,
     int TotalLinks,
-    IReadOnlyList<string>? StickerPack = null);
+    IReadOnlyList<string>? StickerPack = null,
+    StoryTurnDto? Story = null);
 
 public sealed record CreaturePartDto(string Section, Guid PlayerId, string Nickname, Composition Composition, bool Skipped);
 

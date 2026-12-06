@@ -32,6 +32,12 @@ public static class GameTiming
 
     public const int MissingPieceAdd = 2;
 
+    /// <summary>Story Mode: the longest a writing turn lasts (writing is quicker than making a picture).</summary>
+    public const int StoryWritingSeconds = 45;
+
+    /// <summary>Story Mode: how long each written part may be.</summary>
+    public const int MaxStoryTextLength = 120;
+
     /// <summary>How long Knock-Off shows the picture to copy: 15 seconds, or a third of a short round.</summary>
     public static TimeSpan KnockOffPeek(int creationSeconds) =>
         TimeSpan.FromSeconds(Math.Min(15, creationSeconds / 3));

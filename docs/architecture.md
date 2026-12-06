@@ -24,10 +24,10 @@ Each game mode belongs to one of three flows (`GameModes.FlowOf`), and modes wit
 machine and the screens:
 
 ```text
-Rounds   (Competitive, Complete the Picture, Sticker Fashion, Knock-Off, Poster Battle, Secret Prompt):
+Rounds   (Competitive, Complete the Picture, Sticker Fashion, Knock-Off, Poster Battle, Secret Prompt, Versus):
          Lobby → Creating → Voting → RoundResults ─┬─▶ Creating (next round)
                                                    └─▶ MatchOver → Lobby (rematch)
-Chain    (Sticker Telephone, Missing Piece):
+Chain    (Sticker Telephone, Missing Piece, Story Mode):
          Lobby → Creating (turn 1 … N, one player at a time) → ChainReveal → MatchOver
 Sections (Exquisite Stickers):
          Lobby → Creating (head, then body, then legs; everyone at once) → ChainReveal (one creature at a time) → MatchOver
@@ -37,6 +37,26 @@ The modes differ in how a round is set up (`BeginRound`: a locked base layer, a 
 the peek, a different secret prompt per player, a sticker pack) and in how a creation is checked (`CheckRules`).
 Secret Prompt replaces votes with guesses and scores them with `ScoreCalculator.CalculateGuessPoints`. In Exquisite
 Stickers, player *i* works on creature (*i* + step) mod *n*, so nobody makes two parts of the same creature.
+
+Versus pairs the present players into duels (`Duel(number, leftId, rightId)`) on the two sides of an `A vs B`
+prompt. With an odd number of players, the one who has judged least sits out and judges; judges cannot hand in and
+do not hold the phase up. Votes are kept per (voter, duel), nobody votes in their own duel, and
+`ScoreCalculator.CalculateDuelPoints` gives 100 per vote, +50 to each duel's winner, and +50 to a player whose
+opponent handed in nothing. Story Mode is a chain whose odd turns are writing turns (`SubmitStoryText`, at most
+120 characters, shorter timer): a picture turn sees only the latest text (or the opening prompt) and starts from a
+blank page; a writing turn sees only the latest picture. A saved story keeps each written page as a picture with one
+text item.
+
+**Prompts.** Prompts come from an `IPromptSource` with a deck per kind (general, posters, fashion themes,
+creatures, versus pairs, story openings), each shuffled and dealt without repeats. When the host has written own
+prompts, `StartMatch` wraps the deck in a `CustomFirstPromptSource` for that match: the host's prompts are dealt
+first in random order, then the built-in deck takes over. Versus only takes own prompts that `VersusSides.TryParse`
+can split (`vs`, `versus` or `mot`).
+
+**Daily challenge.** `DailyChallenge.PromptFor(day)` picks the day's prompt from a fixed shuffle of the general and
+poster decks, so every server gives the same prompt without storing it; a day is a UTC date. The challenge lives
+outside rooms: `ChallengeController` stores one entry per player and day (`ChallengeEntries`, unique on day and user)
+and likes in `ChallengeLikes`. Entries go through the same composition clean-up as the hub (`CompositionInput`).
 
 A phase ends when its deadline passes or early when every present player is done. The host can skip a timer. In
 Telephone, a turn that times out adds a "skipped" link that carries the previous picture forward, and absent players
@@ -52,7 +72,7 @@ are skipped.
 ## Database
 
 Tables: `Users`, `GameRooms`, `RoomPlayers`, `Matches`, `MatchRounds`, `MatchParticipants`, `Submissions`,
-`Votes`, `StickerAssets`, `UploadedImages`, `SavedStickers`. Compared with the original plan, these things were added:
+`Votes`, `StickerAssets`, `UploadedImages`, `SavedStickers`, `ChallengeEntries`, `ChallengeLikes`. Compared with the original plan, these things were added:
 
 - `MatchRounds` stores each round's prompt and number, so a submission belongs to a round rather than repeating the
   prompt.

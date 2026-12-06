@@ -183,3 +183,33 @@ public sealed class StickerAssetEntity
 
     public bool IsBuiltIn { get; set; }
 }
+
+/// <summary>A picture made for a day's Community Challenge. One per player and day.</summary>
+public sealed class ChallengeEntryEntity
+{
+    public Guid Id { get; set; }
+
+    public DateOnly Day { get; set; }
+
+    public Guid UserId { get; set; }
+
+    /// <summary>Name and character when the picture was made, so the gallery keeps them.</summary>
+    public required string Nickname { get; set; }
+
+    public required string Avatar { get; set; }
+
+    public required string CompositionJson { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public List<ChallengeLikeEntity> Likes { get; set; } = [];
+}
+
+public sealed class ChallengeLikeEntity
+{
+    public Guid EntryId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+}

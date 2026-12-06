@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace StickerParty.Domain.Prompts;
 
 /// <summary>The prompt decks. Most modes use the general deck; a few have themed ones.</summary>
@@ -7,6 +9,12 @@ public enum PromptKind
     Poster,
     Fashion,
     Creature,
+
+    /// <summary>Versus: two opposite sides, written "Cats vs Dogs".</summary>
+    Versus,
+
+    /// <summary>Story Mode: how the story starts.</summary>
+    Story,
 }
 
 public interface IPromptSource
@@ -55,6 +63,52 @@ public sealed class ShuffledPromptDeck : IPromptSource
     }
 }
 
+/// <summary>
+/// The host's own prompts first, in random order, then the built-in decks. Each of the host's
+/// prompts is used once; in Versus only the ones written as two sides ("Cats vs Dogs") are used.
+/// </summary>
+public sealed class CustomFirstPromptSource : IPromptSource
+{
+    private readonly IPromptSource _fallback;
+    private readonly Queue<string> _custom;
+    private readonly Queue<string> _versus;
+
+    public CustomFirstPromptSource(IReadOnlyList<string> shuffledCustomPrompts, IPromptSource fallback)
+    {
+        _fallback = fallback;
+        _custom = new Queue<string>(shuffledCustomPrompts);
+        _versus = new Queue<string>(shuffledCustomPrompts.Where(p => VersusSides.TryParse(p, out _)));
+    }
+
+    public string Next() => Next(PromptKind.General);
+
+    public string Next(PromptKind kind)
+    {
+        var queue = kind == PromptKind.Versus ? _versus : _custom;
+        return queue.Count > 0 ? queue.Dequeue() : _fallback.Next(kind);
+    }
+}
+
+/// <summary>The two sides of a Versus prompt.</summary>
+public static partial class VersusSides
+{
+    public static bool TryParse(string prompt, out (string Left, string Right) sides)
+    {
+        var parts = Separator().Split(prompt ?? string.Empty);
+        if (parts.Length == 2 && parts.All(p => !string.IsNullOrWhiteSpace(p)))
+        {
+            sides = (parts[0].Trim(), parts[1].Trim());
+            return true;
+        }
+
+        sides = default;
+        return false;
+    }
+
+    [GeneratedRegex(@"\s+(?:vs\.?|versus|mot)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Separator();
+}
+
 public static class BuiltInPrompts
 {
     public static IReadOnlyList<string> For(PromptKind kind) => kind switch
@@ -62,6 +116,8 @@ public static class BuiltInPrompts
         PromptKind.Poster => Posters,
         PromptKind.Fashion => Fashion,
         PromptKind.Creature => Creatures,
+        PromptKind.Versus => Versus,
+        PromptKind.Story => Stories,
         _ => All,
     };
 
@@ -164,5 +220,45 @@ public static class BuiltInPrompts
         "The creature from the lost-and-found box",
         "A superhero's sidekick",
         "The world's fluffiest villain",
+    ];
+
+    /// <summary>Versus: two opposite sides.</summary>
+    public static IReadOnlyList<string> Versus { get; } =
+    [
+        "Cats vs Dogs",
+        "Hero vs Villain",
+        "Summer vs Winter",
+        "Rich vs Poor",
+        "Ninjas vs Pirates",
+        "Robots vs Dinosaurs",
+        "Sweet vs Salty",
+        "City vs Countryside",
+        "Morning person vs Night owl",
+        "Fire vs Ice",
+        "Monday vs Friday",
+        "Aliens vs Cowboys",
+        "Coffee vs Tea",
+        "Angel vs Devil",
+        "Old school vs Brand new",
+        "Wizard vs Scientist",
+    ];
+
+    /// <summary>Story Mode: how the story starts.</summary>
+    public static IReadOnlyList<string> Stories { get; } =
+    [
+        "A frog opens a bakery in the middle of the city",
+        "One morning, the cat woke up as the king of the house",
+        "A ghost moves into a brand-new apartment",
+        "The school bus takes a wrong turn and ends up in space",
+        "A tiny dragon wants to become a chef",
+        "The Wi-Fi goes down during the biggest party of the year",
+        "A banana is chosen to save the fruit bowl",
+        "Grandma finds a mysterious door in her garden",
+        "A robot tries to make friends at the beach",
+        "The moon calls in sick, so someone has to cover for it",
+        "A pirate crew finds a treasure map in a cereal box",
+        "An alien lands at a birthday party by mistake",
+        "The houseplants plan a secret escape",
+        "A superhero loses their cape on the first day of the job",
     ];
 }

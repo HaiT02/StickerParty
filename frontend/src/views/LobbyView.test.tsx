@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/Toasts';
 import type { GameActions } from '../hooks/useGameSession';
-import { applyPreset, findPreset, PRESETS } from '../lib/presets';
+import { applyPreset, findPreset, parsePrompts, PRESETS } from '../lib/presets';
 import type { Player, RoomSettings, RoomState } from '../lib/types';
 import { LobbyView } from './LobbyView';
+
+const NL = String.fromCharCode(10);
 
 const settings: RoomSettings = {
   mode: 'competitive',
@@ -18,6 +20,7 @@ const settings: RoomSettings = {
   maxStickers: 0,
   stickerPackSize: 0,
   fasterEachRound: false,
+  customPrompts: [],
 };
 
 const player = (id: string, nickname: string, isHost = false): Player => ({
@@ -51,6 +54,7 @@ function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
     updateSettings: vi.fn().mockResolvedValue(undefined),
     startMatch: vi.fn().mockResolvedValue(undefined),
     submit: vi.fn().mockResolvedValue(true),
+    submitStoryText: vi.fn().mockResolvedValue(true),
     vote: vi.fn().mockResolvedValue(undefined),
     guess: vi.fn().mockResolvedValue(undefined),
     advance: vi.fn().mockResolvedValue(undefined),
@@ -76,6 +80,7 @@ describe('presets', () => {
       maxPlayers: 6,
       allowCustomStickers: false,
       allowText: false,
+      customPrompts: [],
     });
     // Sticker rules are part of a mode: Limited Edition sets them, Classic clears them again.
     const limited = applyPreset(
@@ -91,6 +96,20 @@ describe('presets', () => {
     expect(classic).toMatchObject({ maxStickers: 0, stickerPackSize: 0 });
     // Voting time is irrelevant in Telephone, so it does not break the match.
     expect(findPreset({ ...applyPreset(settings, telephone), votingSeconds: 90 })?.id).toBe('telephone');
+  });
+
+  it('keep the host’s own prompts when the game mode changes', () => {
+    const story = PRESETS.find((p) => p.id === 'story')!;
+    expect(applyPreset({ ...settings, customPrompts: ['Our trip'] }, story).customPrompts).toEqual([
+      'Our trip',
+    ]);
+  });
+
+  it('split own prompts into tidy lines without blanks or repeats', () => {
+    expect(parsePrompts('  Cats   vs Dogs ' + NL + NL + 'Our trip' + NL + 'cats vs dogs' + NL)).toEqual([
+      'Cats vs Dogs',
+      'Our trip',
+    ]);
   });
 });
 
@@ -175,6 +194,56 @@ describe('LobbyView', () => {
     expect(actions.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ stickerPackSize: 10 }));
     await user.click(screen.getByRole('checkbox', { name: 'Allow text' }));
     expect(actions.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ allowText: false }));
+  });
+
+  it('lets the host write their own prompts', async () => {
+    const { actions, user } = renderLobby('host', {
+      ...settings,
+      mode: 'posterBattle',
+      creationSeconds: 120,
+    });
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+
+    expect(screen.getByRole('button', { name: 'Save prompts' })).toBeDisabled();
+    await user.type(
+      screen.getByLabelText('Your own prompts, one per line'),
+      'A poster for our class trip{Enter}{Enter}Lunch: the movie',
+    );
+    expect(screen.getByText('2 / 40 prompts')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save prompts' }));
+
+    expect(actions.updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customPrompts: ['A poster for our class trip', 'Lunch: the movie'] }),
+    );
+  });
+
+  it('tells Versus hosts to write two sides, and the others how many prompts there are', async () => {
+    const versus = {
+      ...settings,
+      mode: 'versus' as const,
+      customPrompts: ['Cats vs Dogs', 'Our trip'],
+      customPromptCount: 2,
+    };
+    const { user } = renderLobby('host', versus);
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+
+    expect(screen.getByText(/two sides on each line/)).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 written as two sides')).toBeInTheDocument();
+  });
+
+  it('shows other players only how many prompts the host wrote', async () => {
+    const { user } = renderLobby('sam', { ...settings, customPrompts: [], customPromptCount: 3 });
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+
+    expect(screen.getByText(/The host wrote 3 prompts/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your own prompts, one per line')).not.toBeInTheDocument();
+  });
+
+  it('needs a third player to start Versus', () => {
+    renderLobby('host', { ...settings, mode: 'versus' });
+
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByText(/Versus needs at least 3 connected players/)).toBeInTheDocument();
   });
 
   it('asks before leaving the room', async () => {

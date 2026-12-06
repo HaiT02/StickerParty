@@ -7,6 +7,7 @@ export function playerStatus(player: Player, phase: RoomPhase): { icon: string; 
   switch (phase) {
     case 'creating':
       if (player.isActiveTurn) return { icon: '✏️', text: 'Their turn' };
+      if (player.isJudge) return { icon: '⚖️', text: 'Judging' };
       return player.hasSubmitted ? { icon: '✅', text: 'Ready' } : { icon: '✂️', text: 'Creating…' };
     case 'voting':
       return player.hasVoted ? { icon: '🗳️', text: 'Voted' } : { icon: '🤔', text: 'Voting…' };
