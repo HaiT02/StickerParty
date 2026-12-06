@@ -11,15 +11,15 @@ export function useSoundEnabled(): boolean {
 /** Plays a sound when the round starts, players join, the votes are revealed and so on. */
 export function useGameSounds(room: RoomState): void {
   const previous = useRef<SoundSnapshot | null>(null);
-  const { phaseKey, phase, isYourTurn, presentPlayers } = soundSnapshot(room);
+  const { phaseKey, phase, isYourTurn, presentPlayers, countingDown } = soundSnapshot(room);
 
   useEffect(() => {
-    const next: SoundSnapshot = { phaseKey, phase, isYourTurn, presentPlayers };
+    const next: SoundSnapshot = { phaseKey, phase, isYourTurn, presentPlayers, countingDown };
     // No sound for the state the player arrives in, only for what changes afterwards.
     if (previous.current) {
       const sound = soundForChange(previous.current, next);
       if (sound) playSound(sound);
     }
     previous.current = next;
-  }, [phaseKey, phase, isYourTurn, presentPlayers]);
+  }, [phaseKey, phase, isYourTurn, presentPlayers, countingDown]);
 }

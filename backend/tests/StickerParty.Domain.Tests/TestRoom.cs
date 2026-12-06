@@ -27,7 +27,11 @@ internal sealed class TestRoom
     {
         var host = Guid.NewGuid();
         // A fixed seed keeps the random scenes, pictures and sticker packs the same in every run.
-        var room = new GameRoom(Guid.NewGuid(), "ABCDE", host, hostName, Epoch, new FixedPrompts(), content: new RandomGameContent(new Random(42)));
+        // The start countdown is off, so a match's first timer starts at once; CountdownTests cover it.
+        var room = new GameRoom(Guid.NewGuid(), "ABCDE", host, hostName, Epoch, new FixedPrompts(), content: new RandomGameContent(new Random(42)))
+        {
+            StartCountdown = TimeSpan.Zero,
+        };
         var test = new TestRoom(room, host);
         if (connectHost)
         {
@@ -96,7 +100,7 @@ internal sealed class TestRoom
     public static CompositionItem Text(string text) =>
         new() { Id = Guid.NewGuid().ToString("N")[..8], Kind = CompositionItemKind.Text, Text = text };
 
-    private sealed class FixedPrompts : IPromptSource
+    internal sealed class FixedPrompts : IPromptSource
     {
         private int _count;
 

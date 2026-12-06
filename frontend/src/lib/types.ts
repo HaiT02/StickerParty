@@ -231,6 +231,8 @@ export interface Standing {
 }
 
 export interface RoomState {
+  /** While the "3, 2, 1" at the start of a match runs: when play begins (server time). */
+  playStartsAt?: string | null;
   code: string;
   youId: string;
   hostId: string;

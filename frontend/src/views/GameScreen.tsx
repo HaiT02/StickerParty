@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { GameActions } from '../hooks/useGameSession';
+import { StartCountdown } from '../components/StartCountdown';
+import { PlayStartsAtContext } from '../hooks/useCountdown';
 import { useGameSounds } from '../hooks/useSound';
+import { useStartCountdown } from '../hooks/useStartCountdown';
 import { MODE_INFO } from '../lib/presets';
 import type { RoomState } from '../lib/types';
 import { CreatingView } from './CreatingView';
@@ -54,13 +57,26 @@ export function GameScreen({ room, actions }: { room: RoomState; actions: GameAc
   }, [phaseKey]);
 
   useGameSounds(room);
+  const countdown = useStartCountdown(room.playStartsAt, room.serverNow);
+  // The game cannot be used under the numbers; from "Go!" on it can.
+  const waiting = countdown.visible && countdown.beat > 0;
 
   return (
     <div className="game">
       <h2 ref={headingRef} tabIndex={-1} className="game__title">
         {title}
       </h2>
-      {renderPhase(room, actions)}
+      <div className="game__phase" inert={waiting}>
+        <PlayStartsAtContext.Provider value={room.playStartsAt ?? null}>
+          {renderPhase(room, actions)}
+        </PlayStartsAtContext.Provider>
+      </div>
+      {countdown.visible && (
+        <StartCountdown
+          beat={countdown.beat}
+          modeName={MODE_INFO[room.matchMode ?? room.settings.mode].name}
+        />
+      )}
     </div>
   );
 }

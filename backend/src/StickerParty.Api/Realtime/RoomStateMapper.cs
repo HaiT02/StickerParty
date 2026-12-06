@@ -61,7 +61,9 @@ public static class RoomStateMapper
             showStandings ? room.GetStandings().Select(StandingDto.From).ToList() : null,
             creatures,
             match?.Mode,
-            writing ? MapPromptWriting(room, match!, viewerId) : null);
+            writing ? MapPromptWriting(room, match!, viewerId) : null,
+            // Only while the "3, 2, 1" is still running, so a player who joins later never sees it.
+            match is not null && match.PlayStartsAt > now ? match.PlayStartsAt : null);
     }
 
     private static PromptWritingDto MapPromptWriting(GameRoom room, Match match, Guid viewerId)

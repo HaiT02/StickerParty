@@ -7,6 +7,8 @@ export interface SoundSnapshot {
   phase: RoomState['phase'];
   isYourTurn: boolean;
   presentPlayers: number;
+  /** The "3, 2, 1" is running; it makes its own sounds. */
+  countingDown: boolean;
 }
 
 export function soundSnapshot(room: RoomState): SoundSnapshot {
@@ -15,12 +17,15 @@ export function soundSnapshot(room: RoomState): SoundSnapshot {
     phase: room.phase,
     isYourTurn: room.telephone?.isYourTurn ?? false,
     presentPlayers: room.players.filter((p) => !p.hasLeft).length,
+    countingDown: room.playStartsAt != null && Date.parse(room.playStartsAt) > Date.parse(room.serverNow),
   };
 }
 
 /** Which sound, if any, a change in the room should make. */
 export function soundForChange(previous: SoundSnapshot, next: SoundSnapshot): SoundName | null {
   if (previous.phaseKey !== next.phaseKey) {
+    // A match starting: the countdown taps "3, 2, 1" and snips "Go!" itself.
+    if (next.countingDown) return null;
     switch (next.phase) {
       case 'creating':
         if (next.isYourTurn) return 'turn';

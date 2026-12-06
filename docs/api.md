@@ -58,7 +58,8 @@ message is safe to show to the player.
 | `ReturnToLobby()`               | host         | match over (rematch)    |
 
 Server → client event: **`roomState`** – a full snapshot for *that* player. It includes `serverNow` and
-`phaseEndsAt` so the client can show an accurate countdown, and it only contains what the player may see: during
+`phaseEndsAt` so the client can show an accurate countdown, and `playStartsAt` while a new match is in its
+three-second "3, 2, 1" start countdown (`null` otherwise; the first `phaseEndsAt` already counts from it). It it only contains what the player may see: during
 voting, submissions are anonymous (`authorId` is `null`, `isYours` marks your own); in Telephone, the prompt is only
 sent to the first contributor and during the reveal. Mode-specific parts of the snapshot: `competitive.base` (the
 locked scene or character), `competitive.reference` and `referenceVisibleUntil` (Knock-Off; the reference is left out

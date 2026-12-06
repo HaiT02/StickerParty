@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { clockOffset, secondsLeft } from '../lib/time';
+
+/**
+ * When play starts after the match-start countdown (server time), or null. Until then a timer
+ * stays at its full length instead of counting the countdown's seconds too.
+ */
+export const PlayStartsAtContext = createContext<string | null>(null);
 
 /**
  * Seconds left until a server deadline. The server's clock is the reference, so every
@@ -16,5 +22,7 @@ export function useCountdown(endsAt: string | null, serverNow: string): number {
     return () => window.clearInterval(timer);
   }, []);
 
-  return secondsLeft(endsAt, offset, now);
+  const playStartsAt = useContext(PlayStartsAtContext);
+  const left = secondsLeft(endsAt, offset, now);
+  return playStartsAt ? Math.min(left, secondsLeft(endsAt, 0, Date.parse(playStartsAt))) : left;
 }

@@ -209,6 +209,7 @@ export function StickerEditor({
     strokeRef.current = null;
     setLive(null);
     dispatch({ type: 'draw', stroke: strokeFrom(simplify(stroke.points)), layerId: newId() });
+    playSound(pen.erase ? 'erase' : 'scribble');
     return true;
   };
 

@@ -226,6 +226,9 @@ public sealed class Match
 
     public DateTimeOffset StartedAt { get; }
 
+    /// <summary>When the start countdown ends and play begins; the first phase's timer counts from here.</summary>
+    public DateTimeOffset PlayStartsAt { get; internal set; }
+
     public DateTimeOffset? EndedAt { get; internal set; }
 
     public IReadOnlyList<CompetitiveRound> Rounds => _rounds;

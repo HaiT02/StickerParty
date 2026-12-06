@@ -165,7 +165,8 @@ public sealed record RoomStateDto(
     IReadOnlyList<StandingDto>? Standings,
     ExquisiteStateDto? Exquisite = null,
     GameMode? MatchMode = null,
-    PromptWritingDto? PromptWriting = null);
+    PromptWritingDto? PromptWriting = null,
+    DateTimeOffset? PlayStartsAt = null);
 
 /// <summary>Before the first round, while everyone writes a prompt.</summary>
 /// <param name="YourPrompt">What the viewer wrote, once they have.</param>

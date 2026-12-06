@@ -38,6 +38,9 @@ public static class GameTiming
     /// <summary>Story Mode: how long each written part may be.</summary>
     public const int MaxStoryTextLength = 120;
 
+    /// <summary>The "3, 2, 1" every player sees when a match starts. The first timer starts after it.</summary>
+    public static readonly TimeSpan StartCountdown = TimeSpan.FromSeconds(3);
+
     /// <summary>How long players get to write their own prompts before the first round.</summary>
     public const int PromptWritingSeconds = 45;
 

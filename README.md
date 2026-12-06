@@ -64,6 +64,9 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   support (arrow keys move, `+`/`-` resize, `Q`/`E` rotate, `Delete` removes, `Ctrl+Z` undoes).
 - **Server-controlled timers** – the server owns every deadline; clients only display a countdown that is corrected
   for clock drift. Phases end early when everyone is ready.
+- **3, 2, 1, Go!** – a match starts with an animated countdown: each number slaps onto the screen like a sticker,
+  with a wood-block tock, and the first timer only starts after "Go!". Every player sees the same beat, because the
+  server sends when play starts.
 - **Anonymous voting and scoring** – 100 points per vote, +50 bonus to the round's top creation(s), shared
   placements on ties.
 - **Results, match history and rematch** – round results with authors and votes, a final podium, and the room's
@@ -72,9 +75,11 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   abandoned rooms are cleaned up.
 - **Reveals** – chain modes end with a step-by-step reveal of how the picture drifted; Exquisite Stickers stacks
   each creature's parts and credits who made them.
-- **Sound effects** – short jingles for joining, round start, the last seconds, voting, the reveal and the
-  winner, synthesised with the Web Audio API (no audio files). A speaker button turns them off and the choice is
-  remembered.
+- **Craft-box sound effects** – a sticker slapped down and peeled off, a page turning when a round starts, pencil
+  taps for the last seconds, scissor snips, a crayon mark when you vote, paper rustling at the reveal, a pen scribble
+  and an eraser rub, and marimba notes and confetti for the winner. All are synthesised with the Web Audio API
+  (filtered noise and short tones, no audio files). A speaker button turns them off and the choice is remembered.
+- **Home** – the "Sticker Party" logo leads back to the start page; from a room it first asks whether to leave.
 - **Accessibility** – labelled controls, status written in text (not colour alone), live regions for timers and
   phase changes, focus moved to the heading on each phase, visible focus rings, `prefers-reduced-motion` support.
 - **Responsive** – usable from phone to desktop: on phones the start and lobby screens get a menu, a "How to play"

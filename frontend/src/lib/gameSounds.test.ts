@@ -6,6 +6,7 @@ const lobby = (presentPlayers: number): SoundSnapshot => ({
   phase: 'lobby',
   isYourTurn: false,
   presentPlayers,
+  countingDown: false,
 });
 
 const phase = (key: string, p: SoundSnapshot['phase'], isYourTurn = false): SoundSnapshot => ({
@@ -13,6 +14,7 @@ const phase = (key: string, p: SoundSnapshot['phase'], isYourTurn = false): Soun
   phase: p,
   isYourTurn,
   presentPlayers: 3,
+  countingDown: false,
 });
 
 describe('soundForChange', () => {
@@ -31,6 +33,11 @@ describe('soundForChange', () => {
     expect(
       soundForChange(phase('roundResults-3-0', 'roundResults'), phase('matchOver-3-0', 'matchOver')),
     ).toBe('win');
+  });
+
+  it('leaves the start of a match to the countdown, which makes its own sounds', () => {
+    const starting = { ...phase('creating-1-0', 'creating'), countingDown: true };
+    expect(soundForChange(lobby(3), starting)).toBeNull();
   });
 
   it('only calls the player in Sticker Telephone when it is their turn', () => {

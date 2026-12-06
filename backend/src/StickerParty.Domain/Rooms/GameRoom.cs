@@ -40,6 +40,9 @@ public sealed class GameRoom
     private IPromptSource? _matchPrompts;
     private CompletedMatch? _pendingCompletedMatch;
 
+    /// <summary>The countdown before a match's first phase. Rule tests turn it off to keep their timers simple.</summary>
+    public TimeSpan StartCountdown { get; init; } = GameTiming.StartCountdown;
+
     public GameRoom(
         Guid id,
         string code,
@@ -239,17 +242,19 @@ public sealed class GameRoom
             player.Score = 0;
         }
 
-        CurrentMatch = new Match(Guid.NewGuid(), Settings, now);
+        // Everyone sees "3, 2, 1" first; the first phase's timer only starts after it, so nobody loses time.
+        var playStartsAt = now.Add(StartCountdown);
+        CurrentMatch = new Match(Guid.NewGuid(), Settings, now) { PlayStartsAt = playStartsAt };
         Touch(now);
 
         if (Settings.PlayersWritePrompts && GameModes.UsesPrompts(Settings.Mode))
         {
             Phase = RoomPhase.WritingPrompts;
-            PhaseEndsAt = now.AddSeconds(GameTiming.PromptWritingSeconds);
+            PhaseEndsAt = playStartsAt.AddSeconds(GameTiming.PromptWritingSeconds);
             return;
         }
 
-        BeginPlay(now);
+        BeginPlay(playStartsAt);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Doodles, Logo } from './components/Decorations';
+import { Dialog } from './components/Dialog';
 import { SoundToggle } from './components/SoundToggle';
 import { useGameSession, type ConnectionStatus } from './hooks/useGameSession';
 import { loadProfile, roomCodeFromLocation } from './lib/identity';
@@ -30,6 +31,14 @@ export default function App() {
 
   const statusText = STATUS_TEXT[status];
 
+  // The logo leads home. From a room that means leaving it, so it asks first.
+  const [confirmHome, setConfirmHome] = useState(false);
+  const goHome = () => {
+    if (room) setConfirmHome(true);
+    else setChallengeGuest(null);
+  };
+  const inMatch = room !== null && room.phase !== 'lobby' && room.phase !== 'matchOver';
+
   return (
     <div className="app">
       <a href="#main" className="skip-link">
@@ -38,7 +47,14 @@ export default function App() {
       <Doodles />
 
       <header className="app-header">
-        {room || inChallenge ? <Logo /> : <span />}
+        {room || inChallenge ? (
+          <button type="button" className="logo-button" onClick={goHome} title="Go to the start page">
+            <Logo />
+            <span className="visually-hidden"> – go to the start page</span>
+          </button>
+        ) : (
+          <span />
+        )}
         {room && (
           <span className="badge badge--room">
             Room <strong>{room.code}</strong>
@@ -73,6 +89,29 @@ export default function App() {
           />
         )}
       </main>
+
+      <Dialog open={confirmHome} onClose={() => setConfirmHome(false)} title="Leave the room?">
+        <p>
+          {inMatch
+            ? 'The match goes on without you. What you already handed in stays in, and you can come back with the room code.'
+            : 'You can come back with the room code while the room is open.'}
+        </p>
+        <div className="dialog__actions">
+          <button type="button" className="btn" onClick={() => setConfirmHome(false)}>
+            Stay
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger"
+            onClick={() => {
+              setConfirmHome(false);
+              void session.leaveRoom();
+            }}
+          >
+            Leave and go home
+          </button>
+        </div>
+      </Dialog>
 
       <footer className="app-footer">
         <p>Sticker Party · a sketchbook party game · stickers drawn for this project</p>

@@ -69,6 +69,12 @@ poster decks, so every server gives the same prompt without storing it; a day is
 outside rooms: `ChallengeController` stores one entry per player and day (`ChallengeEntries`, unique on day and user)
 and likes in `ChallengeLikes`. Entries go through the same composition clean-up as the hub (`CompositionInput`).
 
+**Start countdown.** `StartMatch` sets `PlayStartsAt` three seconds ahead (`GameTiming.StartCountdown`) and starts
+the first phase's timer from there, so the countdown takes no time from the first round or the prompt writing. The
+snapshot carries `playStartsAt` while it lies ahead; each browser works out the beat from it with the same clock
+offset it uses for timers, keeps the game screen `inert` until "Go!", and shows the round timer at its full length
+until then. Tests set `StartCountdown` to zero.
+
 A phase ends when its deadline passes or early when every present player is done. The host can skip a timer. In
 Telephone, a turn that times out adds a "skipped" link that carries the previous picture forward, and absent players
 are skipped.

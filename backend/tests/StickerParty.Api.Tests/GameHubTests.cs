@@ -261,6 +261,9 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
         await host.Connection.InvokeAsync("StartMatch");
 
         var writing = await sam.WaitForAsync(s => s.Phase == RoomPhase.WritingPrompts);
+        // Everyone gets the "3, 2, 1" first, and the writing timer only starts after it.
+        Assert.NotNull(writing.PlayStartsAt);
+        Assert.Equal(TimeSpan.FromSeconds(GameTiming.PromptWritingSeconds), writing.PhaseEndsAt - writing.PlayStartsAt);
         Assert.Equal((null, 0, 2, false), (writing.PromptWriting!.YourPrompt, writing.PromptWriting.Written, writing.PromptWriting.Writers, writing.PromptWriting.Sides));
 
         await sam.Connection.InvokeAsync("SubmitWrittenPrompt", "A frog  at the opera");
