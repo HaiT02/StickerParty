@@ -17,7 +17,8 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   own pictures for the room.
 - **Private rooms** – 5-character room codes (no ambiguous `0/O/1/I`) and invite links (`/join/K7QXM`).
 - **Game modes** – the host picks a card on the scrollable Game mode tab, then fine-tunes it under Custom settings,
-  which only shows the settings that matter for that mode:
+  which only shows the settings that matter for that mode. Hovering a card (or tabbing to it) shows how the mode
+  plays step by step, how many players it needs, how long it takes, how you win and what prompts it uses:
 
   | Mode | How it works | Judged by |
   | --- | --- | --- |
@@ -35,9 +36,15 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
 
 - **Prompts to follow** – every mode that uses prompts has its own built-in deck (general prompts, posters, fashion
   themes, creatures, versus pairs and story openings). Under Custom settings the host can also write up to 40
-  *own prompts* (one per line, max 100 characters, through the word filter); they are used first, in random order,
-  and the built-in deck takes over when they run out. In Versus an own prompt is written as two sides, `Tea vs
-  Coffee`. Only the host sees the list; the other players see how many there are.
+  *own prompts* (one per line, max 100 characters, through the word filter), and turn on *players write the
+  prompts*: the match then starts with 45 seconds where everyone writes one prompt (in Versus, two sides of a duel).
+  The players' prompts are dealt first, then the host's, in random order, and the built-in deck takes over when they
+  run out. In Versus an own prompt is written as two sides, `Tea vs Coffee`. Only the host sees the host's list;
+  the other players see how many there are, and nobody sees who wrote which player prompt.
+- **GIFs from GIPHY** – a *GIFs* tab in the sticker library searches GIPHY's animated stickers and GIFs (rated G
+  only) through the server, so the API key never reaches the browser. Results are cached for 30 minutes, and only
+  GIFs the server has shown in a search can be placed, so nobody can slip in one the rating filter left out. They
+  follow the host's *allow players' own stickers and GIFs* switch, and are turned off when no key is set.
 - **Daily challenge** – one prompt a day for everyone, the same in every room. Make one picture without a room,
   then look through the day's gallery and like your favourites; yesterday's top three are shown with medals.
 - **Host settings** – rounds (1–10) or laps, creation time (30–300 s), voting or guessing time (15–120 s), room size
@@ -196,9 +203,22 @@ tests, lint, formatting, the hidden-character check and a Docker build.
 | `Jwt:LifetimeHours`              | Guest token lifetime                            | `168`                   |
 | `RateLimiting:PermitLimit`       | Requests per window per IP for guest/room creation | `20` per `60` s      |
 | `RateLimiting:UploadPermitLimit` | Picture uploads per window per IP               | `30` per `60` s         |
+| `RateLimiting:GifPermitLimit`    | GIF searches per window per IP                  | `40` per `60` s         |
+| `Giphy:ApiKey`                   | GIPHY API key; GIFs are off without one         | empty                   |
+| `Giphy:Rating`                   | Highest GIPHY content rating shown              | `g`                     |
+| `Giphy:CacheMinutes`             | How long search results are kept                | `30`                    |
 
 Settings can be given as environment variables with `__` instead of `:` (for example `Jwt__SigningKey`). The app
 refuses to start without a valid signing key outside Development.
+
+Keep the GIPHY key out of the repository. Locally, store it in user secrets:
+
+```bash
+dotnet user-secrets --project backend/src/StickerParty.Api set "Giphy:ApiKey" "<your key>"
+```
+
+In Docker or production, set the `Giphy__ApiKey` environment variable (`GIPHY_API_KEY` in `docker-compose.yml`). A
+GIPHY beta key allows 100 searches an hour; ask GIPHY for a production key before launch.
 
 ## Known limitations
 
@@ -214,7 +234,7 @@ refuses to start without a valid signing key outside Development.
 
 - More stickers from open-licensed packs (for example Microsoft Fluent Emoji, MIT; OpenMoji, CC BY-SA 4.0 —
   with attribution).
-- Animated stickers through the GIPHY or KLIPY APIs via a server-side proxy that keeps the API key secret.
+- KLIPY as a second GIF source next to GIPHY (it needs the site's domain, so it fits once the game is hosted).
 - Automatic image moderation (for example Azure AI Content Safety) and letting the host remove a player.
 - Spectator mode.
 - Notifications when a new daily challenge prompt is out, and a weekly challenge with a longer deadline.

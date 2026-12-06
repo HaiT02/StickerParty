@@ -24,6 +24,7 @@ Each game mode belongs to one of three flows (`GameModes.FlowOf`), and modes wit
 machine and the screens:
 
 ```text
+(any flow, optional)  Lobby → WritingPrompts (everyone writes a prompt) → the first round or turn below
 Rounds   (Competitive, Complete the Picture, Sticker Fashion, Knock-Off, Poster Battle, Secret Prompt, Versus):
          Lobby → Creating → Voting → RoundResults ─┬─▶ Creating (next round)
                                                    └─▶ MatchOver → Lobby (rematch)
@@ -52,6 +53,16 @@ creatures, versus pairs, story openings), each shuffled and dealt without repeat
 prompts, `StartMatch` wraps the deck in a `CustomFirstPromptSource` for that match: the host's prompts are dealt
 first in random order, then the built-in deck takes over. Versus only takes own prompts that `VersusSides.TryParse`
 can split (`vs`, `versus` or `mot`).
+
+**Players write the prompts.** With `PlayersWritePrompts` on, and in a mode that uses prompts, `StartMatch` creates
+the match but stops in `WritingPrompts`. The phase ends when every present player has written one, when its 45
+seconds run out, or when the host skips it; `BeginPlay` then deals the players' prompts first, then the host's, then
+the built-in deck.
+
+**GIFs.** `GiphyGifSearch` calls the GIPHY API from the server (typed `HttpClient`, request logging turned off
+because the URL holds the key), caches each result page in `IMemoryCache` and remembers the GIF ids it showed.
+`CompositionInput` only accepts `giphy:` ids from that set, so the G rating cannot be bypassed by sending an id by
+hand. Compositions store only the id; browsers load the picture from GIPHY.
 
 **Daily challenge.** `DailyChallenge.PromptFor(day)` picks the day's prompt from a fixed shuffle of the general and
 poster decks, so every server gives the same prompt without storing it; a day is a UTC date. The challenge lives

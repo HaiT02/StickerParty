@@ -6,6 +6,7 @@ import type { RoomState } from '../lib/types';
 import { CreatingView } from './CreatingView';
 import { CreatureRevealView, ExquisiteTurnView } from './ExquisiteViews';
 import { LobbyView } from './LobbyView';
+import { PromptWritingView } from './PromptWritingView';
 import { MatchOverView, RoundResultsView } from './ResultsViews';
 import { ChainRevealView, TelephoneTurnView, TelephoneWaitingView } from './TelephoneViews';
 import { VotingView } from './VotingView';
@@ -18,6 +19,8 @@ function phaseTitle(room: RoomState): string {
   switch (room.phase) {
     case 'lobby':
       return 'Lobby';
+    case 'writingPrompts':
+      return 'Write a prompt!';
     case 'creating':
       if (e) return `Part ${e.step} of ${e.totalSteps}: ${e.section ?? 'create'}!`;
       if (t) return t.isYourTurn ? 'Your turn!' : mode;
@@ -68,6 +71,10 @@ function renderPhase(room: RoomState, actions: GameActions) {
   switch (room.phase) {
     case 'lobby':
       return <LobbyView room={room} actions={actions} />;
+    case 'writingPrompts':
+      return (
+        room.promptWriting && <PromptWritingView room={room} writing={room.promptWriting} actions={actions} />
+      );
     case 'creating':
       if (exquisite) {
         return <ExquisiteTurnView key={exquisite.step} room={room} game={exquisite} actions={actions} />;

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using StickerParty.Api.Auth;
 using StickerParty.Api.Contracts;
+using StickerParty.Api.Gifs;
 using StickerParty.Api.Infrastructure;
 using StickerParty.Api.Realtime;
 using StickerParty.Domain;
@@ -19,7 +20,8 @@ namespace StickerParty.Api.Controllers;
 [Route("api/challenge")]
 [Produces("application/json")]
 [Authorize]
-public sealed class ChallengeController(IChallengeStore store, ICustomStickerStore customStickers, TimeProvider time) : ControllerBase
+public sealed class ChallengeController(IChallengeStore store, ICustomStickerStore customStickers, IGifSearch gifs, TimeProvider time)
+    : ControllerBase
 {
     /// <summary>Today's prompt, your picture, the gallery and yesterday's best.</summary>
     [HttpGet]
@@ -57,7 +59,7 @@ public sealed class ChallengeController(IChallengeStore store, ICustomStickerSto
     public async Task<ActionResult<ChallengeEntryDto>> Enter(ChallengeEntryRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var composition = await CompositionInput.SanitizeAsync(request.Composition, customStickers, cancellationToken);
+        var composition = await CompositionInput.SanitizeAsync(request.Composition, customStickers, gifs, cancellationToken);
         if (composition.IsEmpty)
         {
             throw new GameRuleException(ErrorCodes.InvalidComposition, "Add at least one sticker or some text before you hand it in.");

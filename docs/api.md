@@ -34,6 +34,7 @@ The SignalR client sends it as the `access_token` query parameter, which the ser
 | POST   | `/api/challenge/entries`     | yes  | Hand in today's picture `{ composition }`; one per player and day. | 201     |
 | PUT    | `/api/challenge/entries/{id}/like` | yes | Like a picture from today (not your own). Liking twice is still one like. | 204 |
 | DELETE | `/api/challenge/entries/{id}/like` | yes | Take the like back.                                         | 204     |
+| GET    | `/api/gifs?search=&kind=&offset=` | yes | GIPHY search through the server (`kind` is `stickers` or `gifs`; trending when `search` is empty) → `{ results: [{ stickerId, title, previewUrl, width, height }], nextOffset }`. Rated G, cached, rate limited. 503 `gifs_unavailable` without a key or when GIPHY fails. | 200 |
 | GET    | `/api/stickers?search=&category=` | – | Sticker library, cached for 5 minutes.                          | 200     |
 | GET    | `/health`                    | –    | Liveness plus a database check.                                   | 200     |
 
@@ -49,10 +50,11 @@ message is safe to show to the player.
 | `UpdateSettings(settings)`      | host         | lobby (see settings below) |
 | `StartMatch()`                  | host         | lobby, at least 2 players present (Versus: 3) |
 | `SubmitComposition(composition)`| player       | creating (chain modes: only on your turn; Exquisite Stickers: once per part) |
+| `SubmitWrittenPrompt(prompt)`   | player       | writingPrompts phase, once: a prompt for the match (max 100 characters, word filter; Versus: `A vs B`) |
 | `SubmitStoryText(text)`         | player       | Story Mode, on your writing turn: what happens next (max 120 characters) |
 | `CastVote(submissionId)`        | player       | voting; not your own submission, once per round; not in Secret Prompt. Versus: one vote per duel, never in your own duel |
 | `GuessPrompt(submissionId, option)` | player   | Secret Prompt voting phase: index into `promptOptions`; not your own, once per creation |
-| `Advance()`                     | host         | skip the rest of the current timer |
+| `Advance()`                     | host         | skip the rest of the current timer (also starts the match early while prompts are written) |
 | `ReturnToLobby()`               | host         | match over (rematch)    |
 
 Server → client event: **`roomState`** – a full snapshot for *that* player. It includes `serverNow` and
@@ -66,7 +68,9 @@ your creature's part above and, during the reveal, the finished creatures), `com
 `yourSide` and the `duels` with `isYours`, `canVote` and `yourVote`; submissions carry `duel` and `side`, players
 `isJudge`) and `telephone.story` (`isTextTurn`, the `textToIllustrate` or `pictureToContinue` for the player whose
 turn it is, and the `opening` during the reveal; written pages are chain links with `text`). `matchMode` is the mode
-of the running match.
+of the running match. In the `writingPrompts` phase (before the first round, when the host turned on
+`playersWritePrompts`), `promptWriting` holds `yourPrompt`, `written`, `writers` and `sides` (Versus), and a
+player's `hasSubmitted` means they have written theirs.
 
 **Settings** (`RoomSettingsDto`): `mode` (`competitive`, `completeThePicture`, `stickerFashion`, `knockOff`,
 `posterBattle`, `secretPrompt`, `versus`, `exquisiteStickers`, `telephone`, `story`, `missingPiece`), `rounds` 1–10, `creationSeconds`
@@ -76,6 +80,12 @@ otherwise up to 40; Missing Piece needs at least 2), `stickerPackSize` (0 = whol
 when a creation is handed in; only newly added items count, so locked layers and earlier turns never break them.
 `customPrompts` is the host's own prompt list (at most 40, each at most 100 characters, through the word filter;
 tidied and de-duplicated when saved). It is only sent to the host; everyone else gets `customPromptCount`.
+`playersWritePrompts` starts the match with everyone writing a prompt; those are dealt before the host's.
+
+**Stickers in a composition** are built-in sticker ids, `custom:<image id>` for an uploaded picture, or
+`giphy:<GIPHY id>` for a GIF. A GIF is only accepted if a search on this server showed it in the last 12 hours, and
+like uploaded pictures it follows `allowCustomStickers`. Browsers load GIFs from `https://i.giphy.com`, which the
+Content-Security-Policy allows.
 
 ## Error codes
 
@@ -100,6 +110,7 @@ tidied and de-duplicated when saved). It is only sent to the host; everyone else
 | `unknown_submission`  | 400  | Vote for a submission that does not exist       |
 | `self_vote`           | 400  | Vote for (or guess, or like) your own creation, or vote in your own duel |
 | `invalid_guess`       | 400  | Not a Secret Prompt round, or the option does not exist |
+| `invalid_prompt`      | 400  | A written prompt is empty, too long, not allowed by the word filter, or (Versus) not two sides |
 | `not_host`            | 403  | Host-only action                                |
 | `room_not_found`      | 404  | No such room (or it was cleaned up)             |
 | `entry_not_found`     | 404  | No daily challenge picture with that id today   |
@@ -110,4 +121,5 @@ tidied and de-duplicated when saved). It is only sent to the host; everyone else
 | `already_submitted`   | 409  | Creation already sent this round                |
 | `already_voted`       | 409  | Vote already cast this round (or in this duel)  |
 | `already_entered`     | 409  | You already handed in today's challenge picture |
+| `gifs_unavailable`    | 503  | No GIPHY key is set, or GIPHY could not be reached |
 | –                     | 429  | Rate limit exceeded (`Retry-After` header)      |

@@ -7,6 +7,7 @@ import { timeUntil } from '../lib/time';
 import type { CompetitiveState, ExquisiteState, Player, RoomState, TelephoneState } from '../lib/types';
 import { CreatingView } from './CreatingView';
 import { CreatureGallery } from './ExquisiteViews';
+import { PromptWritingView } from './PromptWritingView';
 import { RoundResultsView } from './ResultsViews';
 import { ChainStrip, TelephoneTurnView, TelephoneWaitingView } from './TelephoneViews';
 import { VotingView } from './VotingView';
@@ -79,6 +80,7 @@ function votingRoom(yourVote: string | null = null): { room: RoomState; game: Co
       stickerPackSize: 0,
       fasterEachRound: false,
       customPrompts: [],
+      playersWritePrompts: false,
     },
     phase: 'voting',
     serverNow: new Date().toISOString(),
@@ -415,5 +417,66 @@ describe('timeUntil', () => {
   it('says how long until the next daily prompt', () => {
     expect(timeUntil(5 * 3600 + 12 * 60)).toBe('5 h 12 min');
     expect(timeUntil(30)).toBe('1 min');
+  });
+});
+
+describe('players write the prompts', () => {
+  const writingRoom = (overrides: Partial<RoomState> = {}): RoomState => {
+    const { room } = votingRoom();
+    return { ...room, phase: 'writingPrompts', competitive: null, matchMode: 'competitive', ...overrides };
+  };
+  const writing = { yourPrompt: null, written: 1, writers: 3, sides: false };
+
+  it('sends a tidy prompt', async () => {
+    const submitWrittenPrompt = vi.fn().mockResolvedValue(true);
+    render(
+      <PromptWritingView
+        room={writingRoom({ youId: 'sam' })}
+        writing={writing}
+        actions={{ submitWrittenPrompt, advance: vi.fn() }}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.queryByRole('button', { name: 'Start without waiting' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Your prompt/), '  A frog   at the opera ');
+    await user.click(screen.getByRole('button', { name: 'Send my prompt' }));
+
+    expect(submitWrittenPrompt).toHaveBeenCalledWith('A frog at the opera');
+  });
+
+  it('asks for two sides in Versus', async () => {
+    const submitWrittenPrompt = vi.fn().mockResolvedValue(true);
+    render(
+      <PromptWritingView
+        room={writingRoom({ matchMode: 'versus' })}
+        writing={{ ...writing, sides: true }}
+        actions={{ submitWrittenPrompt, advance: vi.fn() }}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByRole('button', { name: 'Send my duel' })).toBeDisabled();
+    await user.type(screen.getByLabelText('One side'), 'Pizza');
+    await user.type(screen.getByLabelText('The other side'), 'Tacos');
+    await user.click(screen.getByRole('button', { name: 'Send my duel' }));
+
+    expect(submitWrittenPrompt).toHaveBeenCalledWith('Pizza vs Tacos');
+  });
+
+  it('shows what you wrote and lets the host start without waiting', async () => {
+    const advance = vi.fn();
+    render(
+      <PromptWritingView
+        room={writingRoom()}
+        writing={{ ...writing, yourPrompt: 'A frog at the opera', written: 2 }}
+        actions={{ submitWrittenPrompt: vi.fn(), advance }}
+      />,
+    );
+
+    expect(screen.getByText(/A frog at the opera/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for 1 more player \(2 of 3 done\)/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start without waiting' }));
+    expect(advance).toHaveBeenCalled();
   });
 });

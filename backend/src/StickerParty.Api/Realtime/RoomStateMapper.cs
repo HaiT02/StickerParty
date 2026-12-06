@@ -21,6 +21,7 @@ public static class RoomStateMapper
         var chain = match?.Chain;
         var exquisite = match?.Exquisite;
         var creating = room.Phase == RoomPhase.Creating;
+        var writing = room.Phase == RoomPhase.WritingPrompts;
 
         var players = room.Players
             .Select(p => new PlayerDto(
@@ -31,7 +32,8 @@ public static class RoomStateMapper
                 p.IsConnected,
                 p.HasLeft,
                 p.Score,
-                HasSubmitted: creating && ((round?.HasSubmitted(p.Id) ?? false) || (exquisite?.HasSubmitted(p.Id) ?? false)),
+                HasSubmitted: (creating && ((round?.HasSubmitted(p.Id) ?? false) || (exquisite?.HasSubmitted(p.Id) ?? false))) ||
+                    (writing && match!.HasWrittenPrompt(p.Id)),
                 HasVoted: room.Phase == RoomPhase.Voting && round is not null &&
                     (round.IsSecret ? round.HasGuessedAll(p.Id) : round.IsVersus ? round.HasVotedAllDuels(p.Id) : round.HasVoted(p.Id)),
                 IsActiveTurn: creating && chain is not null && chain.ActivePlayerId == p.Id,
@@ -58,7 +60,18 @@ public static class RoomStateMapper
             telephone,
             showStandings ? room.GetStandings().Select(StandingDto.From).ToList() : null,
             creatures,
-            match?.Mode);
+            match?.Mode,
+            writing ? MapPromptWriting(room, match!, viewerId) : null);
+    }
+
+    private static PromptWritingDto MapPromptWriting(GameRoom room, Match match, Guid viewerId)
+    {
+        var writers = room.Players.Where(p => p.IsPresent).ToList();
+        return new PromptWritingDto(
+            match.WrittenPrompts.GetValueOrDefault(viewerId),
+            writers.Count(p => match.HasWrittenPrompt(p.Id)),
+            writers.Count,
+            match.Mode == GameMode.Versus);
     }
 
     private static CompetitiveStateDto MapCompetitive(GameRoom room, Match match, CompetitiveRound round, Guid viewerId)

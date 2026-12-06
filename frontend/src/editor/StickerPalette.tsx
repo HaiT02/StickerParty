@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { MyStickers } from '../components/MyStickers';
+import { GifPicker } from './GifPicker';
 import { useCustomStickers } from '../hooks/useCustomStickers';
 import { useStickers } from '../hooks/useStickers';
 import { customStickerUrl } from '../lib/customStickers';
@@ -9,7 +10,7 @@ import type { Sticker } from '../lib/types';
 interface StickerPaletteProps {
   onPick: (sticker: Sticker) => void;
   disabled?: boolean;
-  /** Show the player's own stickers (the host can turn them off). */
+  /** Show the player's own stickers and GIFs (the host can turn them off). */
   allowCustom?: boolean;
   /** Only these built-in stickers (a round's sticker pack), or null for all. */
   only?: string[] | null;
@@ -17,6 +18,7 @@ interface StickerPaletteProps {
 
 const ALL = 'All';
 const MINE = 'My stickers';
+const GIFS = 'GIFs';
 
 /** Searchable sticker library. Clicking (or Enter/Space) adds a sticker to the canvas. */
 export function StickerPalette({
@@ -35,8 +37,14 @@ export function StickerPalette({
   const searchId = useId();
 
   const categories = useMemo(
-    () => [ALL, ...(allowCustom ? [MINE] : []), ...new Set(stickers.map((s) => s.category))],
-    [stickers, allowCustom],
+    () => [
+      ALL,
+      ...(allowCustom ? [MINE] : []),
+      // A round's sticker pack is all you get, so no GIFs then.
+      ...(allowCustom && !only ? [GIFS] : []),
+      ...new Set(stickers.map((s) => s.category)),
+    ],
+    [stickers, allowCustom, only],
   );
 
   const visible = useMemo(() => {
@@ -52,13 +60,13 @@ export function StickerPalette({
     <section className="palette card" aria-label="Sticker library">
       <h3 className="palette__title">{only ? 'This round’s sticker pack' : 'Stickers'}</h3>
       <label htmlFor={searchId} className="field-label">
-        Search stickers
+        {category === GIFS ? 'Search GIPHY' : 'Search stickers'}
       </label>
       <input
         id={searchId}
         type="search"
         className="input"
-        placeholder="cat, pizza, wow…"
+        placeholder={category === GIFS ? 'dance, cat, party…' : 'cat, pizza, wow…'}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         disabled={disabled}
@@ -79,7 +87,9 @@ export function StickerPalette({
         ))}
       </div>
 
-      {category === MINE && allowCustom ? (
+      {category === GIFS && allowCustom && !only ? (
+        <GifPicker search={search} disabled={disabled} onPick={onPick} />
+      ) : category === MINE && allowCustom ? (
         <MyStickers
           stickers={custom}
           disabled={disabled}

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using StickerParty.Api.Auth;
 using StickerParty.Api.Errors;
+using StickerParty.Api.Gifs;
 using StickerParty.Api.Infrastructure;
 using StickerParty.Api.Realtime;
 using StickerParty.Infrastructure;
@@ -25,6 +26,7 @@ builder.Services
 builder.Services.AddGuestAuthentication();
 builder.Services.AddStickerPartyRateLimiting();
 builder.Services.AddInfrastructure();
+builder.Services.AddGifs();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
 builder.Services.AddSingleton(TimeProvider.System);

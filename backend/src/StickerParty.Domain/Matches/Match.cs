@@ -237,6 +237,15 @@ public sealed class Match
     public ExquisiteGame? Exquisite { get; internal set; }
 
     internal void AddRound(CompetitiveRound round) => _rounds.Add(round);
+
+    private readonly Dictionary<Guid, string> _writtenPrompts = [];
+
+    /// <summary>Prompts the players wrote before the first round, by author.</summary>
+    public IReadOnlyDictionary<Guid, string> WrittenPrompts => _writtenPrompts;
+
+    public bool HasWrittenPrompt(Guid playerId) => _writtenPrompts.ContainsKey(playerId);
+
+    internal void AddWrittenPrompt(Guid playerId, string prompt) => _writtenPrompts[playerId] = prompt;
 }
 
 /// <summary>One part of an Exquisite Stickers creature.</summary>

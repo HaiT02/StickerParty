@@ -23,6 +23,8 @@ export interface GameActions {
   submit: (composition: Composition) => Promise<boolean>;
   /** Story Mode: write what happens next. */
   submitStoryText: (text: string) => Promise<boolean>;
+  /** Before the first round: the prompt you wrote for the match. */
+  submitWrittenPrompt: (prompt: string) => Promise<boolean>;
   vote: (submissionId: string) => Promise<void>;
   /** Secret Prompt: guess which of the prompt options a creation shows. */
   guess: (submissionId: string, option: number) => Promise<void>;
@@ -214,6 +216,7 @@ export function useGameSession(): GameSession {
     startMatch: async () => void (await invoke('StartMatch')),
     submit: (composition) => invoke('SubmitComposition', composition),
     submitStoryText: (text) => invoke('SubmitStoryText', text),
+    submitWrittenPrompt: (prompt) => invoke('SubmitWrittenPrompt', prompt),
     vote: async (submissionId) => void (await invoke('CastVote', submissionId)),
     guess: async (submissionId, option) => void (await invoke('GuessPrompt', submissionId, option)),
     advance: async () => void (await invoke('Advance')),

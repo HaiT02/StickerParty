@@ -1141,6 +1141,8 @@ dialog.dialog--fullscreen {
 }
 .preset:disabled {
   cursor: default;
+  /* Lets the card's hover details show for players who are not the host. */
+  pointer-events: none;
 }
 .preset:disabled:not(.preset--active) {
   opacity: 0.7;
@@ -2430,4 +2432,161 @@ dialog.dialog--fullscreen {
   .challenge__yours {
     grid-template-columns: 1fr;
   }
+}
+
+/* Game mode details, shown next to a card on hover or keyboard focus */
+.mode-details {
+  position: fixed;
+  z-index: 60;
+  width: min(20rem, calc(100vw - 1rem));
+  padding: 1rem 1.1rem 1.1rem;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--sketch-radius-small);
+  background: #fff;
+  box-shadow: 4px 5px 0 var(--ink);
+  pointer-events: none;
+  animation: mode-details-in 0.14s ease-out;
+}
+@keyframes mode-details-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) rotate(-0.5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mode-details {
+    animation: none;
+  }
+}
+.mode-details__head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.mode-details__icon {
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+}
+.mode-details__name {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 1.6rem;
+  line-height: 1.05;
+}
+.mode-details__mode {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.mode-details__description {
+  margin: 0.6rem 0 0.4rem;
+  font-weight: 700;
+}
+.mode-details__steps {
+  margin: 0 0 0.7rem;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.95rem;
+}
+.mode-details__facts {
+  margin: 0;
+  padding-top: 0.6rem;
+  border-top: 2px dashed var(--ink-soft);
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.mode-details__fact {
+  display: grid;
+  grid-template-columns: 6.2rem 1fr;
+  gap: 0.4rem;
+}
+.mode-details__fact dt {
+  font-weight: 700;
+}
+.mode-details__fact dd {
+  margin: 0;
+}
+
+/* Players write the prompts */
+.settings__prompts-players {
+  align-items: flex-start;
+  margin: 0.3rem 0 0.8rem;
+}
+.settings__prompts-players-hint {
+  display: block;
+  font-weight: 400;
+}
+.settings__prompts-subtitle {
+  font-size: 1rem;
+  margin: 0 0 0.2rem;
+}
+.prompt-write {
+  display: grid;
+  gap: 1rem;
+  max-width: 36rem;
+  margin: 0 auto;
+  width: 100%;
+}
+.prompt-write__sides {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 0.6rem;
+}
+.prompt-write__vs {
+  font-family: var(--font-hand);
+  font-size: 1.6rem;
+  padding-bottom: 0.4rem;
+}
+.prompt-write__done {
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  margin: 0.2rem 0 0;
+}
+
+/* GIFs from GIPHY in the sticker palette */
+.gifs {
+  display: grid;
+  gap: 0.6rem;
+}
+.gifs__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.gifs__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+  gap: 0.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.gifs__item {
+  width: 100%;
+  aspect-ratio: 1;
+}
+.gifs__item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.gifs__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.gifs__attribution {
+  margin-left: auto;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
 }

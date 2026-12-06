@@ -18,6 +18,7 @@ public static class GameRuleStatusCodes
             ErrorCodes.AlreadyEntered => StatusCodes.Status409Conflict,
         ErrorCodes.AccountRequired => StatusCodes.Status403Forbidden,
         ErrorCodes.InvalidCredentials => StatusCodes.Status401Unauthorized,
+        ErrorCodes.GifsUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,
     };
 }

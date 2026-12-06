@@ -38,6 +38,9 @@ public static class GameTiming
     /// <summary>Story Mode: how long each written part may be.</summary>
     public const int MaxStoryTextLength = 120;
 
+    /// <summary>How long players get to write their own prompts before the first round.</summary>
+    public const int PromptWritingSeconds = 45;
+
     /// <summary>How long Knock-Off shows the picture to copy: 15 seconds, or a third of a short round.</summary>
     public static TimeSpan KnockOffPeek(int creationSeconds) =>
         TimeSpan.FromSeconds(Math.Min(15, creationSeconds / 3));

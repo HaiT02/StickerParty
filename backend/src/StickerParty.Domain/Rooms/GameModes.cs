@@ -62,6 +62,12 @@ public static class GameModes
     public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds;
 
     /// <summary>Fewest players a mode needs: a Versus duel needs someone else to judge it.</summary>
+    /// <summary>
+    /// Modes that start from a prompt. Complete the Picture and Knock-Off start from a picture instead,
+    /// so there is nothing for players to write.
+    /// </summary>
+    public static bool UsesPrompts(GameMode mode) => mode is not (GameMode.CompleteThePicture or GameMode.KnockOff);
+
     public static int MinPlayers(GameMode mode) => mode == GameMode.Versus ? 3 : RoomSettings.MinPlayers;
 
     public static IReadOnlyList<GameMode> Scored { get; } = Enum.GetValues<GameMode>().Where(IsScored).ToArray();

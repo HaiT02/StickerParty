@@ -17,6 +17,10 @@ export interface ModeInfo {
   prompts: PromptUse;
   /** Fewest players the mode needs (2 unless it says otherwise). */
   minPlayers?: number;
+  /** How a round or turn plays out, step by step (shown when you hover the card). */
+  steps: string[];
+  /** What players follow: a prompt deck, or the picture they start from. */
+  follows: string;
 }
 
 /** The underlying game modes, as the server knows them. */
@@ -27,6 +31,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'star',
     flow: 'rounds',
     prompts: 'prompts',
+    steps: [
+      'Everyone gets the same prompt.',
+      'Make a picture with stickers and text before the time runs out.',
+      'Vote for the best picture (not your own). Most votes wins the round.',
+    ],
+    follows: 'General prompts',
   },
   completeThePicture: {
     name: 'Complete the Picture',
@@ -34,6 +44,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'rainbow',
     flow: 'rounds',
     prompts: 'none',
+    steps: [
+      'Everyone gets the same half-made scene.',
+      'Finish it with your stickers; the scene itself is locked.',
+      'Vote for the best finish.',
+    ],
+    follows: 'A half-made scene',
   },
   stickerFashion: {
     name: 'Sticker Fashion',
@@ -41,6 +57,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'sunglasses',
     flow: 'rounds',
     prompts: 'prompts',
+    steps: [
+      'Everyone gets the same character and a theme.',
+      'Dress the character up for the theme.',
+      'Vote for the best outfit.',
+    ],
+    follows: 'Fashion themes',
   },
   knockOff: {
     name: 'Knock-Off',
@@ -48,6 +70,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'eyes',
     flow: 'rounds',
     prompts: 'none',
+    steps: [
+      'A picture is shown for a few seconds.',
+      'Then it is gone: copy it from memory.',
+      'Vote for the best copy, next to the original.',
+    ],
+    follows: 'A picture to copy',
   },
   posterBattle: {
     name: 'Poster Battle',
@@ -55,6 +83,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'wow',
     flow: 'rounds',
     prompts: 'prompts',
+    steps: [
+      'Everyone gets the same theme for a movie poster, game cover or ad.',
+      'Make the poster with stickers and text.',
+      'Vote for the best poster.',
+    ],
+    follows: 'Poster themes',
   },
   secretPrompt: {
     name: 'Secret Prompt',
@@ -62,6 +96,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'ghost',
     flow: 'rounds',
     prompts: 'prompts',
+    steps: [
+      'Everyone gets a different secret prompt.',
+      'Make a picture of yours without giving it away too easily.',
+      'Guess which prompt each picture was made for: points to you and to the maker.',
+    ],
+    follows: 'General prompts, one each',
   },
   exquisiteStickers: {
     name: 'Exquisite Stickers',
@@ -69,6 +109,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'alien',
     flow: 'sections',
     prompts: 'prompts',
+    steps: [
+      'Each creature is made in three parts: head, body and legs.',
+      'You only see a strip of the part above yours.',
+      'The finished creatures are revealed at the end.',
+    ],
+    follows: 'Creature prompts',
   },
   telephone: {
     name: 'Sticker Telephone',
@@ -76,6 +122,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'speech',
     flow: 'chain',
     prompts: 'prompts',
+    steps: [
+      'The first player sees the prompt and starts the picture.',
+      'Everyone after that only sees the picture so far and adds to it.',
+      'The reveal shows how the picture changed along the way.',
+    ],
+    follows: 'One general prompt to start',
   },
   missingPiece: {
     name: 'Missing Piece',
@@ -83,6 +135,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'omg',
     flow: 'chain',
     prompts: 'prompts',
+    steps: [
+      'One picture is passed around the table.',
+      'On your turn, take one thing away and add two.',
+      'The reveal shows how far it drifted.',
+    ],
+    follows: 'One general prompt to start',
   },
   versus: {
     name: 'Versus',
@@ -91,6 +149,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     flow: 'rounds',
     prompts: 'sides',
     minPlayers: 3,
+    steps: [
+      'Two players get opposite sides, like Cats vs Dogs.',
+      'Each makes a picture for their own side.',
+      'The others judge who won each duel. Everyone takes a turn as judge.',
+    ],
+    follows: 'Versus pairs',
   },
   story: {
     name: 'Story Mode',
@@ -98,6 +162,12 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     icon: 'heart',
     flow: 'chain',
     prompts: 'prompts',
+    steps: [
+      'The first player makes a picture of how the story begins.',
+      'The next player only sees that picture and writes what happens next.',
+      'Pictures and words take turns. Read the whole story at the end.',
+    ],
+    follows: 'Story openings',
   },
 };
 
@@ -111,7 +181,7 @@ export const isScored = (mode: GameMode) => flowOf(mode) === 'rounds';
 /** The settings a game mode card sets. Room size and what players may use stay as the host chose. */
 export type PresetSettings = Omit<
   RoomSettings,
-  'maxPlayers' | 'allowCustomStickers' | 'allowText' | 'customPrompts'
+  'maxPlayers' | 'allowCustomStickers' | 'allowText' | 'customPrompts' | 'playersWritePrompts'
 >;
 
 export interface Preset {
@@ -268,6 +338,7 @@ export function applyPreset(settings: RoomSettings, preset: Preset): RoomSetting
     allowCustomStickers: settings.allowCustomStickers,
     allowText: settings.allowText,
     customPrompts: settings.customPrompts,
+    playersWritePrompts: settings.playersWritePrompts,
   };
 }
 
@@ -283,4 +354,39 @@ export function parsePrompts(text: string): string[] {
       seen.add(key);
       return true;
     });
+}
+
+export interface ModeFact {
+  icon: string;
+  label: string;
+  text: string;
+}
+
+/** The short facts shown with a game mode card's details: players, length, scoring and prompts. */
+export function presetFacts(preset: Preset): ModeFact[] {
+  const { mode, rounds, creationSeconds } = preset.settings;
+  const info = MODE_INFO[mode];
+  const flow = info.flow;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const length =
+    flow === 'rounds'
+      ? `${plural(rounds, 'round')} · ${creationSeconds} s to create`
+      : flow === 'chain'
+        ? `${plural(rounds, 'lap')} around the table · ${creationSeconds} s a turn`
+        : `3 parts · ${creationSeconds} s each`;
+  const judged =
+    mode === 'secretPrompt'
+      ? 'Guess the prompts for points'
+      : mode === 'versus'
+        ? 'Judges vote on each duel'
+        : flow === 'rounds'
+          ? 'Vote for the best, most points wins'
+          : 'No points: a big reveal at the end';
+
+  return [
+    { icon: '👥', label: 'Players', text: `${minPlayersFor(mode)} or more` },
+    { icon: '⏱️', label: 'Length', text: length },
+    { icon: '🏆', label: 'Winning', text: judged },
+    { icon: '💬', label: 'Follow', text: info.follows },
+  ];
 }

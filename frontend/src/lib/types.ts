@@ -13,7 +13,8 @@ export type GameMode =
   | 'versus'
   | 'story';
 
-export type RoomPhase = 'lobby' | 'creating' | 'voting' | 'roundResults' | 'chainReveal' | 'matchOver';
+export type RoomPhase =
+  'lobby' | 'writingPrompts' | 'creating' | 'voting' | 'roundResults' | 'chainReveal' | 'matchOver';
 
 export type CompositionItemKind = 'sticker' | 'text';
 
@@ -56,6 +57,8 @@ export interface RoomSettings {
   customPrompts: string[];
   /** How many prompts the host wrote (also sent to the other players). */
   customPromptCount?: number;
+  /** The match starts with every player writing a prompt; those are used first. */
+  playersWritePrompts: boolean;
 }
 
 export interface Player {
@@ -230,6 +233,37 @@ export interface RoomState {
   exquisite?: ExquisiteState | null;
   /** The mode of the current (or just finished) match. */
   matchMode?: GameMode | null;
+  /** Before the first round, while everyone writes a prompt. */
+  promptWriting?: PromptWriting | null;
+}
+
+/** GIPHY search: animated stickers (see-through) or ordinary GIFs. */
+export type GifKind = 'stickers' | 'gifs';
+
+export interface Gif {
+  /** What a composition stores: `giphy:<id>`. */
+  stickerId: string;
+  title: string;
+  /** A small animated preview from GIPHY. */
+  previewUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface GifPage {
+  results: Gif[];
+  /** Where the next page starts, or null at the end. */
+  nextOffset: number | null;
+}
+
+export interface PromptWriting {
+  /** What you wrote, once you have. */
+  yourPrompt: string | null;
+  /** How many players have written theirs, out of `writers`. */
+  written: number;
+  writers: number;
+  /** Versus: a prompt is two sides, "A vs B". */
+  sides: boolean;
 }
 
 /** The signed-in player: a guest, or an account when `username` is set. */

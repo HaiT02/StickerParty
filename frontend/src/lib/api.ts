@@ -4,6 +4,8 @@ import type {
   ChallengeEntry,
   Composition,
   AvatarOption,
+  GifKind,
+  GifPage,
   Guest,
   ImageUpload,
   MatchSummary,
@@ -133,6 +135,12 @@ export const api = {
 
   enterChallenge: (token: string, composition: Composition) =>
     request<ChallengeEntry>('/api/challenge/entries', { method: 'POST', body: { composition }, token }),
+
+  searchGifs: (token: string, kind: GifKind, search: string, offset = 0) =>
+    request<GifPage>(
+      `/api/gifs?${new URLSearchParams({ kind, search, offset: String(offset) }).toString()}`,
+      { token },
+    ),
 
   likeChallengeEntry: (token: string, id: string, liked: boolean) =>
     request<void>(`/api/challenge/entries/${encodeURIComponent(id)}/like`, {

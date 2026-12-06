@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using StickerParty.Api.Auth;
 using StickerParty.Api.Contracts;
+using StickerParty.Api.Gifs;
 using StickerParty.Domain.Abstractions;
 using StickerParty.Domain.Compositions;
 using StickerParty.Domain.Rooms;
@@ -15,7 +16,7 @@ namespace StickerParty.Api.Realtime;
 /// Server → client event: <c>roomState</c> (<see cref="RoomStateDto"/>).
 /// </summary>
 [Authorize]
-public sealed class GameHub(RoomService rooms, ICustomStickerStore customStickers) : Hub
+public sealed class GameHub(RoomService rooms, ICustomStickerStore customStickers, IGifSearch gifs) : Hub
 {
     private Guid UserId => Context.User!.GetUserId();
 
@@ -46,8 +47,14 @@ public sealed class GameHub(RoomService rooms, ICustomStickerStore customSticker
     public async Task SubmitComposition(Composition composition)
     {
         var userId = UserId;
-        var clean = await CompositionInput.SanitizeAsync(composition, customStickers, Context.ConnectionAborted);
+        var clean = await CompositionInput.SanitizeAsync(composition, customStickers, gifs, Context.ConnectionAborted);
         await rooms.ActAsync(userId, (room, now) => room.Submit(userId, clean, now));
+    }
+
+    public Task SubmitWrittenPrompt(string prompt)
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.SubmitWrittenPrompt(userId, prompt, now));
     }
 
     public Task SubmitStoryText(string text)

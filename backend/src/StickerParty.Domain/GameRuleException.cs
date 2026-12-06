@@ -37,6 +37,8 @@ public static class ErrorCodes
     public const string SelfVote = "self_vote";
     public const string AlreadyVoted = "already_voted";
     public const string InvalidGuess = "invalid_guess";
+    public const string InvalidPrompt = "invalid_prompt";
+    public const string GifsUnavailable = "gifs_unavailable";
     public const string AlreadyEntered = "already_entered";
     public const string EntryNotFound = "entry_not_found";
     public const string InvalidUsername = "invalid_username";

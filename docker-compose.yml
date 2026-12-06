@@ -28,6 +28,7 @@ services:
       Database__Provider: Postgres
       ConnectionStrings__StickerParty: "Host=db;Port=5432;Database=stickerparty;Username=stickerparty;Password=${POSTGRES_PASSWORD:-stickerparty}"
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-docker-only-signing-key-0123456789abcdef}
+      Giphy__ApiKey: ${GIPHY_API_KEY:-}
     ports:
       - "8080:8080"
 

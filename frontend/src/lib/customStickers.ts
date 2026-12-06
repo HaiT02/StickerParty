@@ -1,3 +1,4 @@
+import { giphyUrl, isGiphyStickerId } from './giphy';
 import type { Sticker } from './types';
 
 // Player-made stickers are placed with ids like "custom:3f2b…" that point at an uploaded picture.
@@ -26,6 +27,9 @@ export function lookupSticker(
   if (!id) return undefined;
   const builtIn = byId.get(id);
   if (builtIn) return builtIn;
+  if (isGiphyStickerId(id)) {
+    return { id, name: 'GIF', category: 'GIFs', assetPath: giphyUrl(id), emoji: null };
+  }
   if (!isCustomStickerId(id)) return undefined;
   return { id, name: 'Custom sticker', category: 'Mine', assetPath: customStickerUrl(id), emoji: null };
 }

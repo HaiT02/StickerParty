@@ -1,5 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog';
+import { ModeDetails } from '../components/ModeDetails';
 import { MyStickersButton } from '../components/MyStickersButton';
 import { PlayerList } from '../components/PlayerList';
 import { QrCodeDialog } from '../components/QrCodeDialog';
@@ -16,6 +17,7 @@ import {
   MODE_INFO,
   parsePrompts,
   PRESETS,
+  type Preset,
 } from '../lib/presets';
 import { SETTINGS_LIMITS, type MatchSummary, type RoomSettings, type RoomState } from '../lib/types';
 
@@ -246,6 +248,31 @@ interface GameModeGridProps {
 
 function GameModeGrid({ settings, isHost, onChange, onCustomize }: GameModeGridProps) {
   const current = findPreset(settings);
+  const [details, setDetails] = useState<{ preset: Preset; anchor: HTMLElement } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  const show = (preset: Preset, anchor: HTMLElement, delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setDetails({ preset, anchor }), delay);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setDetails(null);
+  };
+
+  useEffect(() => {
+    if (!details) return;
+    // The details stay next to the card, so they go away when the cards scroll or Escape is pressed.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && hide();
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [details]);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   return (
     <>
@@ -264,11 +291,21 @@ function GameModeGrid({ settings, isHost, onChange, onCustomize }: GameModeGridP
         {PRESETS.map((preset) => {
           const active = current?.id === preset.id;
           return (
-            <li key={preset.id} className="presets__item">
+            <li
+              key={preset.id}
+              className="presets__item"
+              onPointerEnter={(e) => e.pointerType === 'mouse' && show(preset, e.currentTarget, 250)}
+              onPointerLeave={hide}
+            >
               <button
                 type="button"
                 className={`preset ${active ? 'preset--active' : ''}`}
                 aria-pressed={active}
+                aria-describedby={details?.preset.id === preset.id ? 'mode-details' : undefined}
+                onFocus={(e) =>
+                  e.currentTarget.matches(':focus-visible') && show(preset, e.currentTarget.parentElement!, 0)
+                }
+                onBlur={hide}
                 disabled={!isHost}
                 onClick={() => void onChange(applyPreset(settings, preset))}
               >
@@ -291,6 +328,7 @@ function GameModeGrid({ settings, isHost, onChange, onCustomize }: GameModeGridP
           );
         })}
       </ul>
+      {details && <ModeDetails id="mode-details" preset={details.preset} anchor={details.anchor} />}
     </>
   );
 }
@@ -448,7 +486,8 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
 }
 
 const PROMPT_HINTS: Record<'prompts' | 'sides' | 'none', string> = {
-  prompts: 'Your prompts are used first, in random order. When they run out, the game continues with ours.',
+  prompts:
+    'Yours are used in random order, after the players’ prompts if they write them. When they run out, the game continues with ours.',
   sides:
     'In Versus, write two sides on each line, like “Cats vs Dogs”. Other lines are saved for other modes.',
   none: 'This mode is built around pictures, not prompts, so your prompts wait for another mode.',
@@ -487,21 +526,52 @@ function OwnPrompts({ settings, isHost, onChange }: OwnPromptsProps) {
   const changed = prompts.join('\n') !== saved;
   const sides = prompts.filter((p) => / (vs\.?|versus|mot) /i.test(p)).length;
 
+  const playersWrite = settings.playersWritePrompts && use !== 'none';
+
   if (!isHost) {
     const count = settings.customPromptCount ?? 0;
-    return count > 0 ? (
-      <p className="settings__prompts-note">
-        <span aria-hidden="true">✍️</span> The host wrote {count} prompt{count === 1 ? '' : 's'} for this
-        game.
-      </p>
-    ) : null;
+    return (
+      <>
+        {playersWrite && (
+          <p className="settings__prompts-note">
+            <span aria-hidden="true">📝</span> Everyone writes a prompt when the match starts.
+          </p>
+        )}
+        {count > 0 && (
+          <p className="settings__prompts-note">
+            <span aria-hidden="true">✍️</span> The host wrote {count} prompt{count === 1 ? '' : 's'} for this
+            game.
+          </p>
+        )}
+      </>
+    );
   }
 
   return (
     <section className="settings__prompts" aria-labelledby={`${textId}-title`}>
       <h3 id={`${textId}-title`} className="settings__prompts-title">
-        Your own prompts <span className="muted small">(optional)</span>
+        Prompts
       </h3>
+      {use !== 'none' && (
+        <label className="check settings__prompts-players">
+          <input
+            type="checkbox"
+            checked={settings.playersWritePrompts}
+            onChange={(e) => void onChange({ ...settings, playersWritePrompts: e.target.checked })}
+          />{' '}
+          <span>
+            Players write the prompts
+            <span className="muted small settings__prompts-players-hint">
+              {use === 'sides'
+                ? 'When the match starts, everyone writes two sides, like “Cats vs Dogs”. Those duels come first.'
+                : 'When the match starts, everyone writes one prompt. Those are used first.'}
+            </span>
+          </span>
+        </label>
+      )}
+      <h4 className="settings__prompts-subtitle">
+        Your own prompts <span className="muted small">(optional)</span>
+      </h4>
       <p id={hintId} className="muted small">
         One prompt per line. {PROMPT_HINTS[use]}
       </p>

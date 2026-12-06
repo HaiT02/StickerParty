@@ -80,6 +80,82 @@ public class VersusStoryPromptTests
         Assert.Equal("A haunted castle", source.Next(PromptKind.General));
     }
 
+    // ------------------------------------------------------------ players write the prompts
+
+    [Fact]
+    public void Players_write_prompts_before_the_first_round_and_they_come_first()
+    {
+        var settings = Mode(GameMode.Competitive, rounds: 3) with { PlayersWritePrompts = true, CustomPrompts = ["The host's idea"] };
+        var (test, players) = TestRoom.WithPlayers(1, settings);
+        test.Start();
+
+        Assert.Equal(RoomPhase.WritingPrompts, test.Room.Phase);
+        Assert.Equal(TimeSpan.FromSeconds(GameTiming.PromptWritingSeconds), test.Room.PhaseEndsAt - test.Now);
+        Assert.True(test.Room.IsMatchRunning);
+
+        test.Room.SubmitWrittenPrompt(players[0], "  A  cat  astronaut ", test.Now);
+        var twice = Assert.Throws<GameRuleException>(() => test.Room.SubmitWrittenPrompt(players[0], "Another one", test.Now));
+        Assert.Equal(ErrorCodes.AlreadySubmitted, twice.Code);
+        Assert.Equal(RoomPhase.WritingPrompts, test.Room.Phase);
+
+        // The last prompt starts the match straight away.
+        test.Room.SubmitWrittenPrompt(players[1], "A dog on a skateboard", test.Now);
+        Assert.Equal(RoomPhase.Creating, test.Room.Phase);
+
+        var prompts = new List<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            prompts.Add(test.Room.CurrentMatch!.CurrentRound!.Prompt);
+            test.AdvanceSeconds(60);
+            test.Room.Advance(test.Host, test.Now);
+        }
+
+        Assert.Equal(new[] { "A cat astronaut", "A dog on a skateboard" }, prompts.Take(2).Order());
+        Assert.Equal("The host's idea", prompts[2]);
+    }
+
+    [Fact]
+    public void Writing_time_running_out_or_the_host_skipping_starts_the_match()
+    {
+        var settings = Mode(GameMode.Telephone) with { PlayersWritePrompts = true };
+        var (test, players) = TestRoom.WithPlayers(2, settings);
+        test.Start();
+        test.Room.SubmitWrittenPrompt(players[1], "A robot learns to dance", test.Now);
+
+        test.AdvanceSeconds(GameTiming.PromptWritingSeconds);
+
+        Assert.Equal(RoomPhase.Creating, test.Room.Phase);
+        Assert.Equal("A robot learns to dance", test.Room.CurrentMatch!.Chain!.Prompt);
+
+        var (skipped, _) = TestRoom.WithPlayers(1, settings);
+        skipped.Start();
+        skipped.Room.Advance(skipped.Host, skipped.Now);
+        Assert.Equal(RoomPhase.Creating, skipped.Room.Phase);
+    }
+
+    [Theory]
+    [InlineData(GameMode.Competitive, "")]
+    [InlineData(GameMode.Competitive, "what the fuck")]
+    [InlineData(GameMode.Versus, "Just one side")]
+    public void Written_prompts_are_checked(GameMode mode, string prompt)
+    {
+        var (test, players) = TestRoom.WithPlayers(2, Mode(mode) with { PlayersWritePrompts = true });
+        test.Start();
+
+        var error = Assert.Throws<GameRuleException>(() => test.Room.SubmitWrittenPrompt(players[1], prompt, test.Now));
+
+        Assert.Equal(ErrorCodes.InvalidPrompt, error.Code);
+    }
+
+    [Fact]
+    public void Modes_that_start_from_a_picture_skip_the_writing()
+    {
+        var (test, _) = TestRoom.WithPlayers(1, Mode(GameMode.KnockOff) with { PlayersWritePrompts = true });
+        test.Start();
+
+        Assert.Equal(RoomPhase.Creating, test.Room.Phase);
+    }
+
     // ------------------------------------------------------------ versus
 
     [Fact]
@@ -251,6 +327,19 @@ public class VersusStoryPromptTests
         var completed = test.Room.TakeCompletedMatch()!;
 
         Assert.Contains(completed.Submissions, s => s.Composition.Items.Single().Text == "The end");
+    }
+
+    // ------------------------------------------------------------ GIPHY
+
+    [Theory]
+    [InlineData("giphy:DH1Au7j1gCGxGOkvUm", true)]
+    [InlineData("giphy:abc", false)]
+    [InlineData("giphy:../../evil", false)]
+    [InlineData("giphy:https://example.com/a.gif", false)]
+    [InlineData("custom:DH1Au7j1gCGxGOkvUm", false)]
+    public void Giphy_sticker_ids_are_plain_giphy_ids(string stickerId, bool valid)
+    {
+        Assert.Equal(valid, Stickers.GiphySticker.TryParseStickerId(stickerId, out _));
     }
 
     // ------------------------------------------------------------ community challenge

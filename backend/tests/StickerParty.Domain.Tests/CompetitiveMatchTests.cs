@@ -15,9 +15,13 @@ public class CompetitiveMatchTests
         test.Start();
         var custom = TestRoom.Drawing(StickerParty.Domain.Stickers.CustomImage.StickerIdFor(Guid.NewGuid()));
 
+        var gif = TestRoom.Drawing(StickerParty.Domain.Stickers.GiphySticker.StickerIdFor("DH1Au7j1gCGxGOkvUm"));
+
         var ex = Assert.Throws<GameRuleException>(() => test.Room.Submit(players[1], custom, test.Now));
+        var gifError = Assert.Throws<GameRuleException>(() => test.Room.Submit(players[1], gif, test.Now));
 
         Assert.Equal(ErrorCodes.InvalidComposition, ex.Code);
+        Assert.Equal(ErrorCodes.InvalidComposition, gifError.Code);
         test.Room.Submit(players[1], TestRoom.Drawing("cat"), test.Now);
     }
 

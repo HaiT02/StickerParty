@@ -249,6 +249,32 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
         Assert.Equal("A poster for our class trip", creating.Competitive!.Prompt);
     }
 
+    [Fact]
+    public async Task Players_write_the_prompts_before_the_first_round()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        await host.Connection.InvokeAsync(
+            "UpdateSettings",
+            new RoomSettingsDto(GameMode.Competitive, 1, 30, 15, 4, PlayersWritePrompts: true));
+        await sam.WaitForAsync(s => s.Settings.PlayersWritePrompts);
+        await host.Connection.InvokeAsync("StartMatch");
+
+        var writing = await sam.WaitForAsync(s => s.Phase == RoomPhase.WritingPrompts);
+        Assert.Equal((null, 0, 2, false), (writing.PromptWriting!.YourPrompt, writing.PromptWriting.Written, writing.PromptWriting.Writers, writing.PromptWriting.Sides));
+
+        await sam.Connection.InvokeAsync("SubmitWrittenPrompt", "A frog  at the opera");
+        var written = await sam.WaitForAsync(s => s.PromptWriting?.YourPrompt is not null);
+        Assert.Equal("A frog at the opera", written.PromptWriting!.YourPrompt);
+        Assert.True(written.Players.Single(p => p.Id == sam.Guest.UserId).HasSubmitted);
+
+        // The host does not write one and skips the wait.
+        await host.Connection.InvokeAsync("Advance");
+        var creating = await host.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+        Assert.Equal("A frog at the opera", creating.Competitive!.Prompt);
+        Assert.Null(creating.PromptWriting);
+    }
+
     private static Composition Drawing(string stickerId) =>
         new([new CompositionItem { Id = "item-1", Kind = CompositionItemKind.Sticker, StickerId = stickerId, X = 0.5, Y = 0.5 }]);
 

@@ -16,6 +16,9 @@ public enum RoomPhase
     RoundResults,
     ChainReveal,
     MatchOver,
+
+    /// <summary>Before the first round: everyone writes a prompt (when the host turned it on).</summary>
+    WritingPrompts,
 }
 
 /// <summary>
@@ -81,7 +84,7 @@ public sealed class GameRoom
 
     public IReadOnlyList<Player> Players => _players;
 
-    public bool IsMatchRunning => Phase is RoomPhase.Creating or RoomPhase.Voting or RoomPhase.RoundResults or RoomPhase.ChainReveal;
+    public bool IsMatchRunning => Phase is RoomPhase.WritingPrompts or RoomPhase.Creating or RoomPhase.Voting or RoomPhase.RoundResults or RoomPhase.ChainReveal;
 
     /// <summary>True when nobody belongs to the room any more.</summary>
     public bool IsEmpty => _players.TrueForAll(p => p.HasLeft);
@@ -237,10 +240,38 @@ public sealed class GameRoom
         }
 
         CurrentMatch = new Match(Guid.NewGuid(), Settings, now);
-        _matchPrompts = new CustomFirstPromptSource(_content.Shuffle(Settings.CustomPrompts ?? []), _prompts);
         Touch(now);
 
-        var order = present.Select(p => p.Id).ToList();
+        if (Settings.PlayersWritePrompts && GameModes.UsesPrompts(Settings.Mode))
+        {
+            Phase = RoomPhase.WritingPrompts;
+            PhaseEndsAt = now.AddSeconds(GameTiming.PromptWritingSeconds);
+            return;
+        }
+
+        BeginPlay(now);
+    }
+
+    /// <summary>
+    /// The first round or turn. The players' own prompts are dealt first, then the host's, then the
+    /// built-in ones.
+    /// </summary>
+    private void BeginPlay(DateTimeOffset now)
+    {
+        var written = _content.Shuffle(CurrentMatch!.WrittenPrompts.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        var hosts = _content.Shuffle(Settings.CustomPrompts ?? []);
+        _matchPrompts = new CustomFirstPromptSource([.. written, .. hosts.Except(written, StringComparer.OrdinalIgnoreCase)], _prompts);
+
+        var order = PresentPlayers.OrderBy(p => p.JoinedAt).Select(p => p.Id).ToList();
+        if (order.Count == 0)
+        {
+            // Everyone left while writing prompts: there is nobody to play with.
+            CurrentMatch = null;
+            Phase = RoomPhase.Lobby;
+            PhaseEndsAt = null;
+            return;
+        }
+
         switch (GameModes.FlowOf(Settings.Mode))
         {
             case MatchFlow.Rounds:
@@ -273,6 +304,9 @@ public sealed class GameRoom
                 break;
             case RoomPhase.ChainReveal:
                 RevealNext(now);
+                break;
+            case RoomPhase.WritingPrompts:
+                BeginPlay(now);
                 break;
             default:
                 throw new GameRuleException(ErrorCodes.WrongPhase, "There is nothing to skip right now.");
@@ -386,6 +420,40 @@ public sealed class GameRoom
             }
         }
     }
+
+    /// <summary>Before the first round: a prompt for the match (in Versus, "A vs B").</summary>
+    public void SubmitWrittenPrompt(Guid userId, string prompt, DateTimeOffset now)
+    {
+        var player = RequireMember(userId);
+        RequirePhase("Prompts can only be written before the first round.", RoomPhase.WritingPrompts);
+        var match = CurrentMatch!;
+
+        if (match.HasWrittenPrompt(player.Id))
+        {
+            throw new GameRuleException(ErrorCodes.AlreadySubmitted, "You already wrote your prompt.");
+        }
+
+        var line = RoomSettings.TidyPrompt(prompt);
+        if (RoomSettings.PromptError(line) is { } error)
+        {
+            throw new GameRuleException(ErrorCodes.InvalidPrompt, error);
+        }
+
+        if (match.Mode == GameMode.Versus && !VersusSides.TryParse(line, out _))
+        {
+            throw new GameRuleException(ErrorCodes.InvalidPrompt, "Write two sides, like \"Cats vs Dogs\".");
+        }
+
+        match.AddWrittenPrompt(player.Id, line);
+        Touch(now);
+
+        if (EveryoneHasWrittenAPrompt(match))
+        {
+            BeginPlay(now);
+        }
+    }
+
+    private bool EveryoneHasWrittenAPrompt(Match match) => PresentPlayers.All(p => match.HasWrittenPrompt(p.Id));
 
     /// <summary>Story Mode: write what happens next in the story.</summary>
     public void SubmitStoryText(Guid userId, string text, DateTimeOffset now)
@@ -605,6 +673,9 @@ public sealed class GameRoom
                 break;
             case RoomPhase.ChainReveal:
                 RevealNext(now);
+                break;
+            case RoomPhase.WritingPrompts:
+                BeginPlay(now);
                 break;
             default:
                 PhaseEndsAt = null;
@@ -971,9 +1042,10 @@ public sealed class GameRoom
     {
         var added = NewItems(previous, composition);
 
-        if (!settings.AllowCustomStickers && added.Any(item => CustomImage.TryParseStickerId(item.StickerId, out _)))
+        if (!settings.AllowCustomStickers && added.Any(item =>
+                CustomImage.TryParseStickerId(item.StickerId, out _) || GiphySticker.TryParseStickerId(item.StickerId, out _)))
         {
-            throw new GameRuleException(ErrorCodes.InvalidComposition, "The host has turned off custom stickers in this room.");
+            throw new GameRuleException(ErrorCodes.InvalidComposition, "The host has turned off players' own stickers and GIFs in this room.");
         }
 
         if (!settings.AllowText && added.Any(item => item.Kind == CompositionItemKind.Text))
@@ -1117,6 +1189,9 @@ public sealed class GameRoom
                 break;
             case RoomPhase.Voting when EveryoneHasVoted(match.CurrentRound!):
                 EndVoting(now);
+                break;
+            case RoomPhase.WritingPrompts when EveryoneHasWrittenAPrompt(match):
+                BeginPlay(now);
                 break;
         }
     }

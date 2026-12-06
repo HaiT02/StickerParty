@@ -21,6 +21,7 @@ const settings: RoomSettings = {
   stickerPackSize: 0,
   fasterEachRound: false,
   customPrompts: [],
+  playersWritePrompts: false,
 };
 
 const player = (id: string, nickname: string, isHost = false): Player => ({
@@ -55,6 +56,7 @@ function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
     startMatch: vi.fn().mockResolvedValue(undefined),
     submit: vi.fn().mockResolvedValue(true),
     submitStoryText: vi.fn().mockResolvedValue(true),
+    submitWrittenPrompt: vi.fn().mockResolvedValue(true),
     vote: vi.fn().mockResolvedValue(undefined),
     guess: vi.fn().mockResolvedValue(undefined),
     advance: vi.fn().mockResolvedValue(undefined),
@@ -81,6 +83,7 @@ describe('presets', () => {
       allowCustomStickers: false,
       allowText: false,
       customPrompts: [],
+      playersWritePrompts: false,
     });
     // Sticker rules are part of a mode: Limited Edition sets them, Classic clears them again.
     const limited = applyPreset(
@@ -237,6 +240,51 @@ describe('LobbyView', () => {
 
     expect(screen.getByText(/The host wrote 3 prompts/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Your own prompts, one per line')).not.toBeInTheDocument();
+  });
+
+  it('lets the host have the players write the prompts', async () => {
+    const { actions, user } = renderLobby('host');
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+
+    await user.click(screen.getByRole('checkbox', { name: /Players write the prompts/ }));
+
+    expect(actions.updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playersWritePrompts: true }),
+    );
+  });
+
+  it('tells the others that everyone writes a prompt, except in modes without prompts', async () => {
+    const { user } = renderLobby('sam', { ...settings, playersWritePrompts: true });
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+    expect(screen.getByText(/Everyone writes a prompt when the match starts/)).toBeInTheDocument();
+  });
+
+  it('has no player prompts in modes that start from a picture', async () => {
+    const { user } = renderLobby('host', {
+      ...settings,
+      mode: 'knockOff',
+      creationSeconds: 60,
+      votingSeconds: 20,
+    });
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+    expect(screen.queryByRole('checkbox', { name: /Players write the prompts/ })).not.toBeInTheDocument();
+  });
+
+  it('shows what a game mode is about when you hover its card', async () => {
+    const { user } = renderLobby('sam');
+
+    const card = screen.getByText('Poster Battle');
+    await user.hover(card);
+
+    const details = await screen.findByRole('tooltip');
+    expect(details).toHaveTextContent('Vote for the best poster.');
+    expect(details).toHaveTextContent('3 rounds · 120 s to create');
+    expect(screen.getByRole('button', { name: /Poster Battle/ })).toHaveAccessibleDescription(
+      /Poster themes/,
+    );
+
+    await user.unhover(card);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('needs a third player to start Versus', () => {

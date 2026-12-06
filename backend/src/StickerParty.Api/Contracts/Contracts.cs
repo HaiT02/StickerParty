@@ -106,7 +106,8 @@ public sealed record RoomSettingsDto(
     int StickerPackSize = 0,
     bool FasterEachRound = false,
     IReadOnlyList<string>? CustomPrompts = null,
-    int CustomPromptCount = 0)
+    int CustomPromptCount = 0,
+    bool PlayersWritePrompts = false)
 {
     /// <param name="includePrompts">
     /// Only the host sees the prompts they wrote; the others only see how many there are, so the
@@ -125,10 +126,11 @@ public sealed record RoomSettingsDto(
             settings.StickerPackSize,
             settings.FasterEachRound,
             includePrompts ? settings.CustomPrompts ?? [] : [],
-            settings.CustomPrompts?.Count ?? 0);
+            settings.CustomPrompts?.Count ?? 0,
+            settings.PlayersWritePrompts);
 
     public RoomSettings ToDomain() =>
-        new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers, AllowText, MaxStickers, StickerPackSize, FasterEachRound, CustomPrompts);
+        new(Mode, Rounds, CreationSeconds, VotingSeconds, MaxPlayers, AllowCustomStickers, AllowText, MaxStickers, StickerPackSize, FasterEachRound, CustomPrompts, PlayersWritePrompts);
 }
 
 public sealed record PlayerDto(
@@ -162,7 +164,15 @@ public sealed record RoomStateDto(
     TelephoneStateDto? Telephone,
     IReadOnlyList<StandingDto>? Standings,
     ExquisiteStateDto? Exquisite = null,
-    GameMode? MatchMode = null);
+    GameMode? MatchMode = null,
+    PromptWritingDto? PromptWriting = null);
+
+/// <summary>Before the first round, while everyone writes a prompt.</summary>
+/// <param name="YourPrompt">What the viewer wrote, once they have.</param>
+/// <param name="Written">How many players have written theirs.</param>
+/// <param name="Writers">How many players are writing.</param>
+/// <param name="Sides">Versus: a prompt is two sides, "A vs B".</param>
+public sealed record PromptWritingDto(string? YourPrompt, int Written, int Writers, bool Sides);
 
 /// <param name="Votes">Votes, or in Secret Prompt the number of players who guessed the prompt right.</param>
 /// <param name="YourGuess">Secret Prompt: the option the viewer picked for this creation.</param>

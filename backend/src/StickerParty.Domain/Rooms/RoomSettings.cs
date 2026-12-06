@@ -5,7 +5,9 @@ using StickerParty.Domain.Stickers;
 namespace StickerParty.Domain.Rooms;
 
 /// <summary>Host-controlled match settings. Locked while a match is running.</summary>
-/// <param name="AllowCustomStickers">Whether players may use pictures and GIFs they uploaded themselves.</param>
+/// <param name="AllowCustomStickers">
+/// Whether players may use pictures and GIFs they uploaded themselves, and GIFs from GIPHY.
+/// </param>
 /// <param name="AllowText">Whether players may add text to their pictures.</param>
 /// <param name="MaxStickers">Most stickers a player may add per picture, or 0 for no limit.</param>
 /// <param name="StickerPackSize">
@@ -16,6 +18,10 @@ namespace StickerParty.Domain.Rooms;
 /// <param name="CustomPrompts">
 /// Prompts the host wrote. They are dealt (in random order) before the built-in ones, in every mode
 /// that has prompts. In Versus, "Cats vs Dogs" lines become the two sides.
+/// </param>
+/// <param name="PlayersWritePrompts">
+/// The match starts with everyone writing a prompt. Those are dealt first, then the host's own
+/// prompts, then the built-in ones.
 /// </param>
 public sealed record RoomSettings(
     GameMode Mode,
@@ -28,7 +34,8 @@ public sealed record RoomSettings(
     int MaxStickers = 0,
     int StickerPackSize = 0,
     bool FasterEachRound = false,
-    IReadOnlyList<string>? CustomPrompts = null)
+    IReadOnlyList<string>? CustomPrompts = null,
+    bool PlayersWritePrompts = false)
 {
     public const int MinRounds = 1;
     public const int MaxRounds = 10;
@@ -96,13 +103,9 @@ public sealed record RoomSettings(
             errors.Add($"You can write at most {MaxCustomPrompts} prompts.");
         }
 
-        if (prompts.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > MaxPromptLength || p.Any(char.IsControl)))
+        if (prompts.Any(p => PromptError(p) is not null))
         {
-            errors.Add($"Each prompt must be 1–{MaxPromptLength} characters on one line.");
-        }
-        else if (prompts.Any(p => !NameFilter.IsAllowedText(p)))
-        {
-            errors.Add("One of the prompts contains a word that is not allowed.");
+            errors.Add(prompts.Select(PromptError).First(e => e is not null)!);
         }
 
         if (Mode == GameMode.MissingPiece && MaxStickers is > 0 and < GameTiming.MissingPieceAdd)
@@ -113,10 +116,22 @@ public sealed record RoomSettings(
         return errors;
     }
 
+    /// <summary>Why a prompt (the host's or a player's) cannot be used, or null when it is fine.</summary>
+    public static string? PromptError(string? prompt) =>
+        string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptLength || prompt.Any(char.IsControl)
+            ? $"Each prompt must be 1–{MaxPromptLength} characters on one line."
+            : !NameFilter.IsAllowedText(prompt)
+                ? "Keep it friendly: one of the prompts has a word that is not allowed."
+                : null;
+
+    /// <summary>Trims a prompt and collapses the spaces in it.</summary>
+    public static string TidyPrompt(string? prompt) =>
+        string.Join(' ', (prompt ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>Tidies the host's prompts: trimmed, single spaces, no blanks and no repeats.</summary>
     public static IReadOnlyList<string> NormalizePrompts(IEnumerable<string?>? prompts) =>
         (prompts ?? [])
-            .Select(p => string.Join(' ', (p ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Select(TidyPrompt)
             .Where(p => p.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
