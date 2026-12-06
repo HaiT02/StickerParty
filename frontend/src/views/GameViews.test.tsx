@@ -317,12 +317,86 @@ describe('Versus', () => {
       <RoundResultsView
         room={{ ...room, competitive: results }}
         game={results}
-        actions={{ advance: vi.fn() }}
+        actions={{ advance: vi.fn(), finishSolo: vi.fn() }}
       />,
     );
 
     expect(screen.getByText('Cats', { selector: '.duel__side--winner .duel__name' })).toBeInTheDocument();
     expect(screen.getByText(/2 votes · \+250/)).toBeInTheDocument();
+  });
+});
+
+describe('Solo', () => {
+  const soloRoom = (phase: RoomState['phase'], youSubmitted: boolean) => {
+    const { room, game } = votingRoom();
+    const solo: CompetitiveState = {
+      ...game,
+      totalRounds: 20,
+      prompt: 'A dragon at the dentist',
+      youSubmitted,
+      submissions:
+        phase === 'roundResults'
+          ? [{ ...game.submissions[0]!, authorId: 'me', authorNickname: 'Alex', votes: 0, points: 0 }]
+          : [],
+    };
+    const soloState: RoomState = {
+      ...room,
+      phase,
+      phaseEndsAt: null,
+      matchMode: 'solo',
+      settings: { ...room.settings, mode: 'solo' },
+      players: [player({ id: 'me', nickname: 'Alex', isHost: true }), player({ id: 'sam', nickname: 'Sam' })],
+      competitive: solo,
+    };
+    return { room: soloState, game: solo };
+  };
+
+  it('has no timer, says Done, and lets the host show the finished pictures early', async () => {
+    const working = soloRoom('creating', false);
+    const { unmount } = render(
+      <CreatingView room={working.room} game={working.game} actions={{ submit: vi.fn() } as never} />,
+    );
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.getByText(/an idea, if you want one/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done – show it!' })).toBeInTheDocument();
+    unmount();
+
+    const waiting = soloRoom('creating', true);
+    const advance = vi.fn().mockResolvedValue(undefined);
+    render(<CreatingView room={waiting.room} game={waiting.game} actions={{ advance } as never} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show the pictures now' }));
+    expect(advance).toHaveBeenCalled();
+  });
+
+  it('shows the picture without votes and lets the host make another or finish', async () => {
+    const { room, game } = soloRoom('roundResults', true);
+    const advance = vi.fn().mockResolvedValue(undefined);
+    const finishSolo = vi.fn().mockResolvedValue(undefined);
+    render(<RoundResultsView room={room} game={game} actions={{ advance, finishSolo }} />);
+
+    expect(screen.getByText('Alex')).toBeInTheDocument();
+    expect(screen.queryByText(/vote/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Scoreboard')).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Make another picture' }));
+    await user.click(screen.getByRole('button', { name: 'Finish and see them all' }));
+    expect(advance).toHaveBeenCalled();
+    expect(finishSolo).toHaveBeenCalled();
+  });
+
+  it('only lets the host decide what comes next', () => {
+    const { room, game } = soloRoom('roundResults', true);
+    render(
+      <RoundResultsView
+        room={{ ...room, youId: 'sam' }}
+        game={game}
+        actions={{ advance: vi.fn(), finishSolo: vi.fn() }}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Make another picture' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Waiting for the host/)).toBeInTheDocument();
   });
 });
 

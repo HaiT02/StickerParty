@@ -187,6 +187,43 @@ public sealed class GameHubTests(StickerPartyFactory factory) : IClassFixture<St
     }
 
     [Fact]
+    public async Task Solo_has_no_timer_and_shows_every_picture_when_the_host_finishes()
+    {
+        await using var game = await TwoPlayerGameAsync();
+        var (host, sam) = (game.Host, game.Sam);
+        await host.Connection.InvokeAsync("UpdateSettings", new RoomSettingsDto(GameMode.Solo, 1, 30, 15, 4));
+        await sam.WaitForAsync(s => s.Settings.Mode == GameMode.Solo);
+        await host.Connection.InvokeAsync("StartMatch");
+
+        var creating = await host.WaitForAsync(s => s.Phase == RoomPhase.Creating);
+        Assert.Null(creating.PhaseEndsAt);
+        Assert.False(string.IsNullOrEmpty(creating.Competitive!.Prompt));
+
+        // Sam is still busy; the host shows the pictures anyway.
+        await host.Connection.InvokeAsync("SubmitComposition", Drawing("cat"));
+        await host.WaitForAsync(s => s.Competitive!.YouSubmitted);
+        await host.Connection.InvokeAsync("Advance");
+        var shown = await sam.WaitForAsync(s => s.Phase == RoomPhase.RoundResults);
+        Assert.Null(shown.PhaseEndsAt);
+        Assert.Null(shown.Standings);
+        Assert.Equal("Alex", Assert.Single(shown.Competitive!.Submissions).AuthorNickname);
+
+        await host.Connection.InvokeAsync("Advance");
+        await sam.WaitForAsync(s => s.Phase == RoomPhase.Creating && s.Competitive!.RoundNumber == 2);
+        await sam.Connection.InvokeAsync("SubmitComposition", Drawing("frog"));
+        await host.Connection.InvokeAsync("SubmitComposition", Drawing("star"));
+        await host.WaitForAsync(s => s.Phase == RoomPhase.RoundResults && s.Competitive!.RoundNumber == 2);
+
+        // Only the host decides when it is over.
+        await Assert.ThrowsAsync<HubException>(() => sam.Connection.InvokeAsync("FinishSolo"));
+        await host.Connection.InvokeAsync("FinishSolo");
+
+        var over = await sam.WaitForAsync(s => s.Phase == RoomPhase.MatchOver);
+        Assert.Equal(3, over.Competitive!.Highlights.Count);
+        Assert.Equal([1, 2, 2], over.Competitive.Highlights.Select(h => h.RoundNumber));
+    }
+
+    [Fact]
     public async Task Versus_duelists_get_opposite_sides_and_the_judge_votes()
     {
         await using var game = await TwoPlayerGameAsync();

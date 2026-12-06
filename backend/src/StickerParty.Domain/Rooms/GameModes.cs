@@ -34,6 +34,12 @@ public enum GameMode
 
     /// <summary>A story that alternates between pictures and short written continuations.</summary>
     Story,
+
+    /// <summary>
+    /// No timer and no votes: make whatever you want, alone or side by side with friends. Each picture
+    /// is shown when everyone is done, and the host decides when to make another or stop.
+    /// </summary>
+    Solo,
 }
 
 /// <summary>How a mode runs. Modes that share a flow share most of their rules.</summary>
@@ -59,16 +65,28 @@ public static class GameModes
     };
 
     /// <summary>Modes with points and a winner. The others are about the reveal.</summary>
-    public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds;
+    public static bool IsScored(GameMode mode) => FlowOf(mode) == MatchFlow.Rounds && mode != GameMode.Solo;
 
-    /// <summary>Fewest players a mode needs: a Versus duel needs someone else to judge it.</summary>
+    /// <summary>Modes without timers: a picture is finished when its maker says so.</summary>
+    public static bool IsUntimed(GameMode mode) => mode == GameMode.Solo;
+
     /// <summary>
     /// Modes that start from a prompt. Complete the Picture and Knock-Off start from a picture instead,
     /// so there is nothing for players to write.
     /// </summary>
-    public static bool UsesPrompts(GameMode mode) => mode is not (GameMode.CompleteThePicture or GameMode.KnockOff);
+    /// Solo only offers an idea, so there is nothing to write first either.
+    public static bool UsesPrompts(GameMode mode) => mode is not (GameMode.CompleteThePicture or GameMode.KnockOff or GameMode.Solo);
 
-    public static int MinPlayers(GameMode mode) => mode == GameMode.Versus ? 3 : RoomSettings.MinPlayers;
+    /// <summary>
+    /// Fewest players a mode needs: a Versus duel needs someone else to judge it, and Solo can be
+    /// played alone.
+    /// </summary>
+    public static int MinPlayers(GameMode mode) => mode switch
+    {
+        GameMode.Versus => 3,
+        GameMode.Solo => 1,
+        _ => RoomSettings.MinPlayers,
+    };
 
     public static IReadOnlyList<GameMode> Scored { get; } = Enum.GetValues<GameMode>().Where(IsScored).ToArray();
 }

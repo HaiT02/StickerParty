@@ -81,6 +81,12 @@ public sealed class GameHub(RoomService rooms, ICustomStickerStore customSticker
         return rooms.ActAsync(userId, (room, now) => room.Advance(userId, now));
     }
 
+    public Task FinishSolo()
+    {
+        var userId = UserId;
+        return rooms.ActAsync(userId, (room, now) => room.FinishSolo(userId, now));
+    }
+
     public Task ReturnToLobby()
     {
         var userId = UserId;

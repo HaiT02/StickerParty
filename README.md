@@ -33,6 +33,7 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   | Sticker Telephone | Take turns adding to one shared picture without the original prompt | Reveal |
   | Missing Piece | Pass a picture around; each turn take one thing away and add two | Reveal |
   | Story Mode | Picture, then a written "what happens next", then a picture of that, and so on | Reveal, page by page |
+  | Solo | No timer and no votes: make whatever you want, alone or next to friends. An idea is offered if you want one; the host picks "Make another picture" or "Finish" (up to 20 pictures) | Nothing: all pictures are shown at the end |
 
 - **Prompts to follow** – every mode that uses prompts has its own built-in deck (general prompts, posters, fashion
   themes, creatures, versus pairs and story openings). Under Custom settings the host can also write up to 40

@@ -54,7 +54,8 @@ message is safe to show to the player.
 | `SubmitStoryText(text)`         | player       | Story Mode, on your writing turn: what happens next (max 120 characters) |
 | `CastVote(submissionId)`        | player       | voting; not your own submission, once per round; not in Secret Prompt. Versus: one vote per duel, never in your own duel |
 | `GuessPrompt(submissionId, option)` | player   | Secret Prompt voting phase: index into `promptOptions`; not your own, once per creation |
-| `Advance()`                     | host         | skip the rest of the current timer (also starts the match early while prompts are written) |
+| `Advance()`                     | host         | skip the rest of the current timer (also starts the match early while prompts are written); in Solo: show the finished pictures without waiting, or start the next picture |
+| `FinishSolo()`                  | host         | Solo, while pictures are shown: end the match and show every picture |
 | `ReturnToLobby()`               | host         | match over (rematch)    |
 
 Server → client event: **`roomState`** – a full snapshot for *that* player. It includes `serverNow` and

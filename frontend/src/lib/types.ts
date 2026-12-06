@@ -11,7 +11,8 @@ export type GameMode =
   | 'exquisiteStickers'
   | 'missingPiece'
   | 'versus'
-  | 'story';
+  | 'story'
+  | 'solo';
 
 export type RoomPhase =
   'lobby' | 'writingPrompts' | 'creating' | 'voting' | 'roundResults' | 'chainReveal' | 'matchOver';

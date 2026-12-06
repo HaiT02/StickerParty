@@ -12,7 +12,9 @@ import { inviteLink, loadGuest } from '../lib/identity';
 import {
   applyPreset,
   findPreset,
+  canPlayersWritePrompts,
   isScored,
+  isUntimed,
   minPlayersFor,
   MODE_INFO,
   parsePrompts,
@@ -346,6 +348,8 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
   const mode = MODE_INFO[settings.mode];
   const flow = mode.flow;
   const preset = findPreset(settings);
+  // Solo has no rounds, timers or votes to set.
+  const timed = !isUntimed(settings.mode);
 
   return (
     <div className="settings">
@@ -368,7 +372,7 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
       <fieldset className="settings__fieldset" disabled={!isHost}>
         <legend className="visually-hidden">Settings for {mode.name}</legend>
         <div className="settings__grid">
-          {flow !== 'sections' && (
+          {flow !== 'sections' && timed && (
             <label className="field">
               <span className="field-label">{flow === 'chain' ? 'Laps around the table' : 'Rounds'}</span>
               <select
@@ -384,23 +388,25 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
               </select>
             </label>
           )}
-          <label className="field">
-            <span className="field-label">
-              {flow === 'chain' ? 'Time per turn' : flow === 'sections' ? 'Time per part' : 'Creation time'}
-            </span>
-            <select
-              className="input"
-              value={settings.creationSeconds}
-              onChange={(e) => update({ creationSeconds: Number(e.target.value) })}
-            >
-              {SETTINGS_LIMITS.creationSeconds.map((s) => (
-                <option key={s} value={s}>
-                  {s} seconds
-                </option>
-              ))}
-            </select>
-          </label>
-          {flow === 'rounds' && (
+          {timed && (
+            <label className="field">
+              <span className="field-label">
+                {flow === 'chain' ? 'Time per turn' : flow === 'sections' ? 'Time per part' : 'Creation time'}
+              </span>
+              <select
+                className="input"
+                value={settings.creationSeconds}
+                onChange={(e) => update({ creationSeconds: Number(e.target.value) })}
+              >
+                {SETTINGS_LIMITS.creationSeconds.map((s) => (
+                  <option key={s} value={s}>
+                    {s} seconds
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {flow === 'rounds' && timed && (
             <label className="field">
               <span className="field-label">
                 {settings.mode === 'secretPrompt' ? 'Guessing time' : 'Voting time'}
@@ -448,14 +454,16 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
           </label>
         </div>
         <div className="settings__checks">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={settings.fasterEachRound}
-              onChange={(e) => update({ fasterEachRound: e.target.checked })}
-            />{' '}
-            Less time {flow === 'chain' ? 'each lap' : flow === 'sections' ? 'for each part' : 'each round'}
-          </label>
+          {timed && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={settings.fasterEachRound}
+                onChange={(e) => update({ fasterEachRound: e.target.checked })}
+              />{' '}
+              Less time {flow === 'chain' ? 'each lap' : flow === 'sections' ? 'for each part' : 'each round'}
+            </label>
+          )}
           <label className="check">
             <input
               type="checkbox"
@@ -476,7 +484,8 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
         {settings.stickerPackSize > 0 && (
           <p className="muted small">
             Everyone gets the same {settings.stickerPackSize} random stickers each{' '}
-            {flow === 'rounds' ? 'round' : flow === 'chain' ? 'turn' : 'part'}, and only those can be used.
+            {!timed ? 'picture' : flow === 'rounds' ? 'round' : flow === 'chain' ? 'turn' : 'part'}, and only
+            those can be used.
           </p>
         )}
       </fieldset>
@@ -485,11 +494,12 @@ function SettingsForm({ settings, isHost, onChange, onChangeMode }: SettingsForm
   );
 }
 
-const PROMPT_HINTS: Record<'prompts' | 'sides' | 'none', string> = {
+const PROMPT_HINTS: Record<'prompts' | 'sides' | 'ideas' | 'none', string> = {
   prompts:
     'Yours are used in random order, after the players’ prompts if they write them. When they run out, the game continues with ours.',
   sides:
     'In Versus, write two sides on each line, like “Cats vs Dogs”. Other lines are saved for other modes.',
+  ideas: 'In Solo, yours are offered first as ideas. Nobody has to follow them.',
   none: 'This mode is built around pictures, not prompts, so your prompts wait for another mode.',
 };
 
@@ -526,7 +536,8 @@ function OwnPrompts({ settings, isHost, onChange }: OwnPromptsProps) {
   const changed = prompts.join('\n') !== saved;
   const sides = prompts.filter((p) => / (vs\.?|versus|mot) /i.test(p)).length;
 
-  const playersWrite = settings.playersWritePrompts && use !== 'none';
+  const canWrite = canPlayersWritePrompts(settings.mode);
+  const playersWrite = settings.playersWritePrompts && canWrite;
 
   if (!isHost) {
     const count = settings.customPromptCount ?? 0;
@@ -552,7 +563,7 @@ function OwnPrompts({ settings, isHost, onChange }: OwnPromptsProps) {
       <h3 id={`${textId}-title`} className="settings__prompts-title">
         Prompts
       </h3>
-      {use !== 'none' && (
+      {canWrite && (
         <label className="check settings__prompts-players">
           <input
             type="checkbox"
@@ -645,7 +656,13 @@ function MatchHistory({ code }: { code: string }) {
           return (
             <li key={match.matchId}>
               <span className="badge">{MODE_INFO[match.mode]?.name ?? 'Game'}</span>{' '}
-              {!isScored(match.mode) ? (
+              {match.mode === 'solo' ? (
+                <span>
+                  {match.standings.length === 1
+                    ? `${match.standings[0]!.nickname} made pictures with no timer`
+                    : `${match.standings.length} players made pictures with no timer`}
+                </span>
+              ) : !isScored(match.mode) ? (
                 <span>{match.standings.length} players made something together</span>
               ) : (
                 <span>

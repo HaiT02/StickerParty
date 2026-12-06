@@ -41,6 +41,9 @@ public static class GameTiming
     /// <summary>The "3, 2, 1" every player sees when a match starts. The first timer starts after it.</summary>
     public static readonly TimeSpan StartCountdown = TimeSpan.FromSeconds(3);
 
+    /// <summary>Solo: the most pictures in one match. The match ends after the last one.</summary>
+    public const int MaxSoloPictures = 20;
+
     /// <summary>How long players get to write their own prompts before the first round.</summary>
     public const int PromptWritingSeconds = 45;
 

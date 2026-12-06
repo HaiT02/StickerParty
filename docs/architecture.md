@@ -48,6 +48,13 @@ opponent handed in nothing. Story Mode is a chain whose odd turns are writing tu
 blank page; a writing turn sees only the latest picture. A saved story keeps each written page as a picture with one
 text item.
 
+**Solo.** Solo is a round-based mode with no timers and no votes, and it can start with one player
+(`GameModes.MinPlayers`). Creating has no `PhaseEndsAt`: it ends when every present player has pressed Done, or when
+the host shows the finished pictures early (`Advance`). The results phase also has no deadline; the host starts the
+next picture (`Advance`, up to `GameTiming.MaxSoloPictures`) or ends the match (`FinishSolo`). The round's prompt is
+only offered as an idea, players never write prompts first, and at the end the snapshot's `highlights` hold every
+picture instead of the best of each round. Solo matches count no wins or points in account stats.
+
 **Prompts.** Prompts come from an `IPromptSource` with a deck per kind (general, posters, fashion themes,
 creatures, versus pairs, story openings), each shuffled and dealt without repeats. When the host has written own
 prompts, `StartMatch` wraps the deck in a `CustomFirstPromptSource` for that match: the host's prompts are dealt

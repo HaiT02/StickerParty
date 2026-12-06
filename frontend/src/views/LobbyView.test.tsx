@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/Toasts';
 import type { GameActions } from '../hooks/useGameSession';
-import { applyPreset, findPreset, parsePrompts, PRESETS } from '../lib/presets';
+import { applyPreset, findPreset, isScored, minPlayersFor, parsePrompts, PRESETS } from '../lib/presets';
 import type { Player, RoomSettings, RoomState } from '../lib/types';
 import { LobbyView } from './LobbyView';
 
@@ -37,7 +37,11 @@ const player = (id: string, nickname: string, isHost = false): Player => ({
   isActiveTurn: false,
 });
 
-function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
+function renderLobby(
+  youId: string,
+  roomSettings: RoomSettings = settings,
+  players: Player[] = [player('host', 'Alex', true), player('sam', 'Sam')],
+) {
   const room: RoomState = {
     code: 'K7QXM',
     youId,
@@ -46,7 +50,7 @@ function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
     phase: 'lobby',
     serverNow: new Date().toISOString(),
     phaseEndsAt: null,
-    players: [player('host', 'Alex', true), player('sam', 'Sam')],
+    players,
     competitive: null,
     telephone: null,
     standings: null,
@@ -60,6 +64,7 @@ function renderLobby(youId: string, roomSettings: RoomSettings = settings) {
     vote: vi.fn().mockResolvedValue(undefined),
     guess: vi.fn().mockResolvedValue(undefined),
     advance: vi.fn().mockResolvedValue(undefined),
+    finishSolo: vi.fn().mockResolvedValue(undefined),
     returnToLobby: vi.fn().mockResolvedValue(undefined),
     leaveRoom: vi.fn().mockResolvedValue(undefined),
   };
@@ -106,6 +111,17 @@ describe('presets', () => {
     expect(applyPreset({ ...settings, customPrompts: ['Our trip'] }, story).customPrompts).toEqual([
       'Our trip',
     ]);
+  });
+
+  it('put Story Mode and Solo on the first line, and Solo can be played alone', () => {
+    expect(PRESETS.slice(0, 3).map((p) => p.id)).toEqual(['classic', 'story', 'solo']);
+    const solo = applyPreset(
+      settings,
+      PRESETS.find((p) => p.id === 'solo')!,
+    );
+    expect(findPreset(solo)?.id).toBe('solo');
+    expect(minPlayersFor('solo')).toBe(1);
+    expect(isScored('solo')).toBe(false);
   });
 
   it('split own prompts into tidy lines without blanks or repeats', () => {
@@ -173,6 +189,29 @@ describe('LobbyView', () => {
     expect(screen.getByLabelText('Laps around the table')).toHaveValue('4');
     expect(screen.queryByLabelText('Voting time')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Time per turn')).toBeInTheDocument();
+  });
+
+  it('lets the host start Solo alone and has no timers to set', async () => {
+    const { actions, user } = renderLobby('host', { ...settings, mode: 'solo', rounds: 1 }, [
+      player('host', 'Alex', true),
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(actions.startMatch).toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: 'Custom settings' }));
+    expect(screen.queryByLabelText('Rounds')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Creation time')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Voting time')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Less time/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Players write the prompts/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Stickers per picture')).toBeInTheDocument();
+  });
+
+  it('still needs two players for the other modes', () => {
+    renderLobby('host', settings, [player('host', 'Alex', true)]);
+
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
   });
 
   it('shows the sticker rules and only the settings Exquisite Stickers uses', async () => {

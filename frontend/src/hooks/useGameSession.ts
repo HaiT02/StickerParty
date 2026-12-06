@@ -29,6 +29,8 @@ export interface GameActions {
   /** Secret Prompt: guess which of the prompt options a creation shows. */
   guess: (submissionId: string, option: number) => Promise<void>;
   advance: () => Promise<void>;
+  /** Solo: the host stops after a picture and everything made is shown. */
+  finishSolo: () => Promise<void>;
   returnToLobby: () => Promise<void>;
   leaveRoom: () => Promise<void>;
 }
@@ -220,6 +222,7 @@ export function useGameSession(): GameSession {
     vote: async (submissionId) => void (await invoke('CastVote', submissionId)),
     guess: async (submissionId, option) => void (await invoke('GuessPrompt', submissionId, option)),
     advance: async () => void (await invoke('Advance')),
+    finishSolo: async () => void (await invoke('FinishSolo')),
     returnToLobby: async () => void (await invoke('ReturnToLobby')),
   };
 }

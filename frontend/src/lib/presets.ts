@@ -5,9 +5,10 @@ export type MatchFlow = 'rounds' | 'chain' | 'sections';
 
 /**
  * What the host's own prompts are used for in a mode: as prompts, as Versus sides
- * ("Cats vs Dogs"), or not at all (the mode is built around pictures instead).
+ * ("Cats vs Dogs"), as ideas nobody has to follow (Solo), or not at all (the mode is built
+ * around pictures instead).
  */
-export type PromptUse = 'prompts' | 'sides' | 'none';
+export type PromptUse = 'prompts' | 'sides' | 'ideas' | 'none';
 
 export interface ModeInfo {
   name: string;
@@ -17,6 +18,8 @@ export interface ModeInfo {
   prompts: PromptUse;
   /** Fewest players the mode needs (2 unless it says otherwise). */
   minPlayers?: number;
+  /** No timers and no votes: a picture is done when its maker says so. */
+  untimed?: boolean;
   /** How a round or turn plays out, step by step (shown when you hover the card). */
   steps: string[];
   /** What players follow: a prompt deck, or the picture they start from. */
@@ -169,6 +172,21 @@ export const MODE_INFO: Record<GameMode, ModeInfo> = {
     ],
     follows: 'Story openings',
   },
+  solo: {
+    name: 'Solo',
+    description: 'No timer, no votes: make whatever you want. Friends can join in too.',
+    icon: 'sun',
+    flow: 'rounds',
+    prompts: 'ideas',
+    minPlayers: 1,
+    untimed: true,
+    steps: [
+      'Make anything you like. An idea is there if you want one.',
+      'Take as long as you need, then press Done.',
+      'See your picture, then make another or finish to see them all.',
+    ],
+    follows: 'An idea, if you want one',
+  },
 };
 
 export const minPlayersFor = (mode: GameMode) => MODE_INFO[mode].minPlayers ?? 2;
@@ -176,7 +194,14 @@ export const minPlayersFor = (mode: GameMode) => MODE_INFO[mode].minPlayers ?? 2
 export const flowOf = (mode: GameMode): MatchFlow => MODE_INFO[mode].flow;
 
 /** Scored modes have points, votes (or guesses) and a winner. */
-export const isScored = (mode: GameMode) => flowOf(mode) === 'rounds';
+export const isScored = (mode: GameMode) => flowOf(mode) === 'rounds' && !MODE_INFO[mode].untimed;
+
+/** Modes without timers or votes (Solo). */
+export const isUntimed = (mode: GameMode) => MODE_INFO[mode].untimed === true;
+
+/** Whether players can be asked to write the prompts before the match. */
+export const canPlayersWritePrompts = (mode: GameMode) =>
+  MODE_INFO[mode].prompts === 'prompts' || MODE_INFO[mode].prompts === 'sides';
 
 /** The settings a game mode card sets. Room size and what players may use stay as the host chose. */
 export type PresetSettings = Omit<
@@ -206,6 +231,20 @@ export const PRESETS: Preset[] = [
     description: 'Same prompt, then vote',
     icon: 'star',
     settings: { ...base, mode: 'competitive', rounds: 3, creationSeconds: 90, votingSeconds: 30 },
+  },
+  {
+    id: 'story',
+    name: 'Story Mode',
+    description: 'Pictures and words in turn',
+    icon: 'heart',
+    settings: { ...base, mode: 'story', rounds: 1, creationSeconds: 60, votingSeconds: 30 },
+  },
+  {
+    id: 'solo',
+    name: 'Solo',
+    description: 'No timer, make anything',
+    icon: 'sun',
+    settings: { ...base, mode: 'solo', rounds: 1, creationSeconds: 90, votingSeconds: 30 },
   },
   {
     id: 'speed',
@@ -300,13 +339,6 @@ export const PRESETS: Preset[] = [
     settings: { ...base, mode: 'telephone', rounds: 1, creationSeconds: 60, votingSeconds: 30 },
   },
   {
-    id: 'story',
-    name: 'Story Mode',
-    description: 'Pictures and words in turn',
-    icon: 'heart',
-    settings: { ...base, mode: 'story', rounds: 1, creationSeconds: 60, votingSeconds: 30 },
-  },
-  {
     id: 'missing-piece',
     name: 'Missing Piece',
     description: 'Take one away, add two',
@@ -368,14 +400,16 @@ export function presetFacts(preset: Preset): ModeFact[] {
   const info = MODE_INFO[mode];
   const flow = info.flow;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const length =
-    flow === 'rounds'
+  const length = info.untimed
+    ? 'No time limit · up to 20 pictures'
+    : flow === 'rounds'
       ? `${plural(rounds, 'round')} · ${creationSeconds} s to create`
       : flow === 'chain'
         ? `${plural(rounds, 'lap')} around the table · ${creationSeconds} s a turn`
         : `3 parts · ${creationSeconds} s each`;
-  const judged =
-    mode === 'secretPrompt'
+  const judged = info.untimed
+    ? 'No points: just make things'
+    : mode === 'secretPrompt'
       ? 'Guess the prompts for points'
       : mode === 'versus'
         ? 'Judges vote on each duel'

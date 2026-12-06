@@ -225,16 +225,14 @@ public sealed class GameRoom
 
         _players.RemoveAll(p => p.HasLeft);
         var present = PresentPlayers.OrderBy(p => p.JoinedAt).ToList();
-        if (present.Count < RoomSettings.MinPlayers)
-        {
-            throw new GameRuleException(ErrorCodes.NotEnoughPlayers, $"At least {RoomSettings.MinPlayers} connected players are needed to start.");
-        }
-
-        if (present.Count < GameModes.MinPlayers(Settings.Mode))
+        var needed = GameModes.MinPlayers(Settings.Mode);
+        if (present.Count < needed)
         {
             throw new GameRuleException(
                 ErrorCodes.NotEnoughPlayers,
-                $"Versus needs at least {GameModes.MinPlayers(Settings.Mode)} players: two to duel and someone to judge.");
+                Settings.Mode == GameMode.Versus
+                    ? $"Versus needs at least {needed} players: two to duel and someone to judge."
+                    : $"At least {needed} connected players are needed to start.");
         }
 
         foreach (var player in _players)
@@ -296,7 +294,10 @@ public sealed class GameRoom
         }
     }
 
-    /// <summary>Host skips the wait on the round results or reveals the next telephone step.</summary>
+    /// <summary>
+    /// Host skips the wait on the round results or reveals the next telephone step. In Solo it shows
+    /// the pictures without waiting for everyone, or starts the next picture.
+    /// </summary>
     public void Advance(Guid requestedBy, DateTimeOffset now)
     {
         RequireHost(requestedBy);
@@ -304,6 +305,14 @@ public sealed class GameRoom
 
         switch (Phase)
         {
+            case RoomPhase.Creating when CurrentMatch!.Mode == GameMode.Solo:
+                if (CurrentMatch.CurrentRound!.Submissions.Count == 0)
+                {
+                    throw new GameRuleException(ErrorCodes.WrongPhase, "Nobody has finished a picture yet.");
+                }
+
+                EndCreating(now);
+                break;
             case RoomPhase.RoundResults:
                 FinishRoundResults(now);
                 break;
@@ -316,6 +325,20 @@ public sealed class GameRoom
             default:
                 throw new GameRuleException(ErrorCodes.WrongPhase, "There is nothing to skip right now.");
         }
+    }
+
+    /// <summary>Solo: the host ends the match after a picture, and everything made is shown.</summary>
+    public void FinishSolo(Guid requestedBy, DateTimeOffset now)
+    {
+        RequireHost(requestedBy);
+        RequirePhase("You can finish once everyone's picture is shown.", RoomPhase.RoundResults);
+        if (CurrentMatch!.Mode != GameMode.Solo)
+        {
+            throw new GameRuleException(ErrorCodes.WrongPhase, "Only a Solo match can be ended early.");
+        }
+
+        Touch(now);
+        FinishMatch(now);
     }
 
     public void ReturnToLobby(Guid requestedBy, DateTimeOffset now)
@@ -714,7 +737,7 @@ public sealed class GameRoom
 
         match.AddRound(round);
         Phase = RoomPhase.Creating;
-        PhaseEndsAt = now.AddSeconds(seconds);
+        PhaseEndsAt = GameModes.IsUntimed(match.Mode) ? null : now.AddSeconds(seconds);
     }
 
     private CompetitiveRound SceneRound(int number, IReadOnlyList<string>? pack)
@@ -819,7 +842,8 @@ public sealed class GameRoom
     private void EndCreating(DateTimeOffset now)
     {
         var round = CurrentMatch!.CurrentRound!;
-        if (round.Submissions.Count == 0)
+        // Solo has no votes: the pictures are just shown.
+        if (round.Submissions.Count == 0 || !GameModes.IsScored(CurrentMatch.Mode))
         {
             round.SetPoints(new Dictionary<Guid, int>());
             ShowRoundResults(now);
@@ -877,13 +901,15 @@ public sealed class GameRoom
     private void ShowRoundResults(DateTimeOffset now)
     {
         Phase = RoomPhase.RoundResults;
-        PhaseEndsAt = now.Add(GameTiming.RoundResults);
+        // Solo waits for the host to pick "another picture" or "finish".
+        PhaseEndsAt = GameModes.IsUntimed(CurrentMatch!.Mode) ? null : now.Add(GameTiming.RoundResults);
     }
 
     private void FinishRoundResults(DateTimeOffset now)
     {
         var match = CurrentMatch!;
-        if (match.CurrentRound!.Number < match.Settings.Rounds)
+        var rounds = match.Mode == GameMode.Solo ? GameTiming.MaxSoloPictures : match.Settings.Rounds;
+        if (match.CurrentRound!.Number < rounds)
         {
             BeginRound(match.CurrentRound.Number + 1, now);
         }

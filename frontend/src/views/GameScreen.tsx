@@ -32,17 +32,18 @@ function phaseTitle(room: RoomState): string {
           ? `Round ${c.roundNumber} of ${c.totalRounds}: duel!`
           : `Round ${c.roundNumber} of ${c.totalRounds}: you judge`;
       }
+      if (room.matchMode === 'solo') return c ? `Picture ${c.roundNumber}: make anything!` : 'Make anything!';
       return c ? `Round ${c.roundNumber} of ${c.totalRounds}: create!` : 'Create!';
     case 'voting':
       if (room.matchMode === 'secretPrompt') return c ? `Round ${c.roundNumber}: guess!` : 'Guess!';
       if (room.matchMode === 'versus') return c ? `Round ${c.roundNumber}: pick the winners!` : 'Vote!';
       return c ? `Round ${c.roundNumber}: vote!` : 'Vote!';
     case 'roundResults':
-      return 'Round results';
+      return room.matchMode === 'solo' ? 'Look what you made!' : 'Round results';
     case 'chainReveal':
       return 'The big reveal';
     case 'matchOver':
-      return 'Match over';
+      return room.matchMode === 'solo' ? 'All your pictures' : 'Match over';
   }
 }
 

@@ -96,8 +96,16 @@ public static class RoomStateMapper
             _ => [],
         };
 
-        IReadOnlyList<HighlightDto> highlights = room.Phase == RoomPhase.MatchOver
+        IReadOnlyList<HighlightDto> highlights = room.Phase != RoomPhase.MatchOver
+            ? []
+            : match.Mode == GameMode.Solo
+            // Solo has no best picture: every picture made is shown, in the order they were made.
             ? match.Rounds
+                .SelectMany(r => r.Submissions
+                    .OrderBy(s => s.SubmittedAt)
+                    .Select(s => new HighlightDto(r.Number, r.PromptFor(s.AuthorId), ToDto(room, r, s, viewerId, revealAuthors: true))))
+                .ToList()
+            : match.Rounds
                 .Where(r => r.Submissions.Count > 0)
                 .Select(r =>
                 {
@@ -107,15 +115,14 @@ public static class RoomStateMapper
                         .First();
                     return new HighlightDto(r.Number, r.PromptFor(best.AuthorId), ToDto(room, r, best, viewerId, revealAuthors: true));
                 })
-                .ToList()
-            : [];
+                .ToList();
 
         // Knock-Off: the picture to copy is hidden for part of the creating phase, and shown again after.
         var showReference = room.Phase != RoomPhase.Creating || !round.IsReferenceHidden;
 
         return new CompetitiveStateDto(
             round.Number,
-            match.Settings.Rounds,
+            match.Mode == GameMode.Solo ? GameTiming.MaxSoloPictures : match.Settings.Rounds,
             round.PromptFor(viewerId),
             yours is not null,
             yours is null ? null : round.Display(yours.Composition),

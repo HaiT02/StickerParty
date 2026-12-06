@@ -12,9 +12,19 @@ interface SubmissionCardProps {
   highlight?: boolean;
   /** Secret Prompt: show the real prompt and right guesses instead of votes. */
   secret?: boolean;
+  /** Solo: just the picture and who made it, no votes or points. */
+  plain?: boolean;
+  /** A line above the picture. */
+  caption?: string;
 }
 
-function SubmissionCard({ submission, highlight = false, secret = false }: SubmissionCardProps) {
+function SubmissionCard({
+  submission,
+  highlight = false,
+  secret = false,
+  plain = false,
+  caption,
+}: SubmissionCardProps) {
   const votes = submission.votes ?? 0;
   return (
     <li className={`gallery__item card ${highlight ? 'gallery__item--winner' : ''}`}>
@@ -23,6 +33,7 @@ function SubmissionCard({ submission, highlight = false, secret = false }: Submi
           <span aria-hidden="true">🏆</span> Top pick
         </span>
       )}
+      {caption && <p className="small muted">{caption}</p>}
       <CompositionView composition={submission.composition} />
       {secret && submission.prompt && <p className="gallery__prompt">“{submission.prompt}”</p>}
       <div className="gallery__footer">
@@ -30,8 +41,10 @@ function SubmissionCard({ submission, highlight = false, secret = false }: Submi
           {submission.authorNickname}
           {submission.isYours && <span className="muted"> (you)</span>}
         </span>
-        <span>{secret ? `${votes} guessed right` : `${votes} ${votes === 1 ? 'vote' : 'votes'}`}</span>
-        {submission.points !== null && <span className="points">+{submission.points}</span>}
+        {!plain && (
+          <span>{secret ? `${votes} guessed right` : `${votes} ${votes === 1 ? 'vote' : 'votes'}`}</span>
+        )}
+        {!plain && submission.points !== null && <span className="points">+{submission.points}</span>}
       </div>
     </li>
   );
@@ -78,10 +91,11 @@ export function Scoreboard({ standings, youId, players }: ScoreboardProps) {
 interface RoundResultsViewProps {
   room: RoomState;
   game: CompetitiveState;
-  actions: Pick<GameActions, 'advance'>;
+  actions: Pick<GameActions, 'advance' | 'finishSolo'>;
 }
 
 export function RoundResultsView({ room, game, actions }: RoundResultsViewProps) {
+  if (room.matchMode === 'solo') return <SoloPicturesView room={room} game={game} actions={actions} />;
   const isHost = room.hostId === room.youId;
   const lastRound = game.roundNumber >= game.totalRounds;
   const topVotes = Math.max(0, ...game.submissions.map((s) => s.votes ?? 0));
@@ -154,6 +168,59 @@ export function RoundResultsView({ room, game, actions }: RoundResultsViewProps)
   );
 }
 
+/** Solo: the picture(s) just made. The host makes another or finishes; there is no timer. */
+function SoloPicturesView({ room, game, actions }: RoundResultsViewProps) {
+  const isHost = room.hostId === room.youId;
+  const lastPicture = game.roundNumber >= game.totalRounds;
+
+  return (
+    <div className="phase">
+      <div className="prompt-banner">
+        <div>
+          <p className="prompt-banner__kicker">Picture {game.roundNumber} · the idea was</p>
+          <p className="prompt-banner__prompt">“{game.prompt}”</p>
+        </div>
+      </div>
+
+      {game.submissions.length === 0 ? (
+        <p className="card">Nothing was finished this time.</p>
+      ) : (
+        <ul className="gallery">
+          {game.submissions.map((s) => (
+            <SubmissionCard key={s.id} submission={s} plain />
+          ))}
+        </ul>
+      )}
+
+      <div className="match-over__actions">
+        {isHost ? (
+          <>
+            {!lastPicture && (
+              <button
+                type="button"
+                className="btn btn--primary btn--large"
+                onClick={() => void actions.advance()}
+              >
+                Make another picture
+              </button>
+            )}
+            <button type="button" className="btn btn--yellow" onClick={() => void actions.finishSolo()}>
+              Finish and see them all
+            </button>
+            {lastPicture && (
+              <p className="muted small">That was picture {game.totalRounds}, the most for one game.</p>
+            )}
+          </>
+        ) : (
+          <p className="waiting-note">
+            <span aria-hidden="true">⏳</span> Waiting for the host to start another picture or finish…
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface MatchOverViewProps {
   room: RoomState;
   actions: Pick<GameActions, 'startMatch' | 'returnToLobby' | 'leaveRoom'>;
@@ -166,10 +233,32 @@ export function MatchOverView({ room, actions }: MatchOverViewProps) {
   const standings = room.standings ?? [];
   const winners = standings.filter((s) => s.placement === 1);
   const secret = room.matchMode === 'secretPrompt';
+  const solo = room.matchMode === 'solo';
+  const pictures = room.competitive?.highlights ?? [];
 
   return (
     <div className="phase">
-      {exquisite ? (
+      {solo ? (
+        pictures.length === 0 ? (
+          <p className="card">No pictures this time. Play again and make something!</p>
+        ) : (
+          <>
+            <p className="phase__hint">
+              {pictures.length === 1 ? 'The picture' : `All ${pictures.length} pictures`} made in this game:
+            </p>
+            <ul className="gallery">
+              {pictures.map((h) => (
+                <SubmissionCard
+                  key={h.submission.id}
+                  submission={h.submission}
+                  plain
+                  caption={`Picture ${h.roundNumber}`}
+                />
+              ))}
+            </ul>
+          </>
+        )
+      ) : exquisite ? (
         <>
           <p className="phase__hint">Meet the creatures you made together:</p>
           <CreatureGallery creatures={exquisite.revealedCreatures} />
