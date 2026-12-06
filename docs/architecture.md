@@ -100,8 +100,21 @@ Tables: `Users`, `GameRooms`, `RoomPlayers`, `Matches`, `MatchRounds`, `MatchPar
   Compositions place an uploaded picture with the sticker id `custom:<image id>`.
 
 Compositions are stored as a JSON document in `Submissions.CompositionJson`: a list of items with sticker id or text, position (0–1 of
-the canvas), scale and rotation. The server sanitises every submission (max 40 items, known stickers only, clamped
-values, max 60 characters of text).
+the canvas), scale and rotation, or a drawing layer with pen strokes. The server sanitises every submission (max 40
+items, known stickers only, clamped values, max 60 characters of text, at most 400 strokes and 6 000 points).
+
+**Drawing.** The pen draws vector strokes, not pixels. While drawing, points closer than 2 units are skipped, and
+when the stroke ends it is simplified (Ramer–Douglas–Peucker, 1.2 units), which keeps a picture far below the hub's
+128 KB message limit. Ink goes on the drawing layer at the top of the picture, or on a new layer when a sticker or
+text is on top, so layering works as with stickers. The eraser is a stroke too: `DrawingLayer` renders each eraser
+as an SVG mask over the ink drawn before it, so it never touches stickers or text, and undo works stroke by stroke.
+In Missing Piece and the chain modes a layer with new strokes counts as something new (`SameContentAs`).
+
+**A token whose user is gone.** A guest token stays valid for 7 days, so after a development database is reset its
+user row can be missing, and saving anything for that player (an uploaded picture, a challenge entry) would fail on
+the foreign key. `KnownUser` runs when a token is validated: a missing guest row is made again from the token's
+name and character, an account that no longer exists is turned away with 401, and known users are remembered for 30
+minutes so this costs one lookup per player.
 
 ## Security
 

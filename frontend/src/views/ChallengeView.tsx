@@ -187,7 +187,7 @@ function ChallengeEditor({ challenge, guest, onEntered }: ChallengeEditorProps) 
         >
           {sending ? 'Sending…' : 'Hand it in'}
         </button>
-        {state.items.length === 0 && <p className="muted">Add at least one sticker or some text first.</p>}
+        {state.items.length === 0 && <p className="muted">Add a sticker, some text or a drawing first.</p>}
       </div>
     </section>
   );

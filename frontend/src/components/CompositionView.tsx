@@ -2,8 +2,12 @@ import { describeComposition, itemStyle } from '../lib/composition';
 import { useStickers } from '../hooks/useStickers';
 import { lookupSticker } from '../lib/customStickers';
 import type { Composition, CompositionItem, Sticker } from '../lib/types';
+import { DrawingLayer } from './DrawingLayer';
 
 export function ItemContent({ item, sticker }: { item: CompositionItem; sticker: Sticker | undefined }) {
+  if (item.kind === 'drawing') {
+    return <DrawingLayer strokes={item.strokes ?? []} />;
+  }
   if (item.kind === 'text') {
     return <span className="canvas-item__text">{item.text}</span>;
   }

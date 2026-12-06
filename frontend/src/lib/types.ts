@@ -16,7 +16,17 @@ export type GameMode =
 export type RoomPhase =
   'lobby' | 'writingPrompts' | 'creating' | 'voting' | 'roundResults' | 'chainReveal' | 'matchOver';
 
-export type CompositionItemKind = 'sticker' | 'text';
+export type CompositionItemKind = 'sticker' | 'text' | 'drawing';
+
+/** A pen or eraser stroke. Points are x, y pairs on a DRAWING_WIDTH × DRAWING_HEIGHT canvas. */
+export interface Stroke {
+  /** Ink colour; null for the eraser. */
+  color?: string | null;
+  width: number;
+  /** An eraser stroke removes the ink drawn before it in the same layer. */
+  erase?: boolean;
+  points: number[];
+}
 
 export interface CompositionItem {
   id: string;
@@ -31,6 +41,8 @@ export interface CompositionItem {
   scale: number;
   /** Degrees, (-180, 180]. */
   rotation: number;
+  /** The pen strokes of a drawing layer, oldest first. */
+  strokes?: Stroke[] | null;
 }
 
 export interface Composition {

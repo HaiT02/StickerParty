@@ -1,4 +1,5 @@
-import type { CompositionItem } from '../lib/types';
+import { applyStroke, isDrawing } from '../lib/drawing';
+import type { CompositionItem, Stroke } from '../lib/types';
 
 export const MAX_ITEMS = 40;
 export const MIN_SCALE = 0.25;
@@ -24,6 +25,10 @@ export type EditorAction =
   | { type: 'remove'; id: string }
   | { type: 'select'; id: string | null }
   | { type: 'reorder'; id: string; direction: 'forward' | 'backward' }
+  /** A pen or eraser stroke; `layerId` names the new layer if one is needed. */
+  | { type: 'draw'; stroke: Stroke; layerId: string }
+  /** Removes every drawing layer, keeping stickers and text. */
+  | { type: 'clearDrawing' }
   | { type: 'clear' }
   | { type: 'undo' }
   | { type: 'load'; items: CompositionItem[] };
@@ -42,6 +47,7 @@ export function normalizeRotation(degrees: number): number {
 }
 
 function sanitize(item: CompositionItem): CompositionItem {
+  if (isDrawing(item)) return { ...item, x: 0.5, y: 0.5, scale: 1, rotation: 0 };
   return {
     ...item,
     x: clamp(item.x, 0, 1),
@@ -93,6 +99,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       [items[index], items[target]] = [items[target]!, items[index]!];
       return { ...state, items, history: withHistory(state) };
     }
+    case 'draw': {
+      const items = applyStroke(state.items, action.stroke, action.layerId, MAX_ITEMS);
+      if (items === state.items) return state;
+      return { ...state, items, history: withHistory(state) };
+    }
+    case 'clearDrawing': {
+      if (!state.items.some(isDrawing)) return state;
+      return { ...state, items: state.items.filter((item) => !isDrawing(item)), history: withHistory(state) };
+    }
     case 'clear':
       if (state.items.length === 0) return state;
       return { items: [], selectedId: null, history: withHistory(state) };
@@ -112,7 +127,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 }
 
 let counter = 0;
-function newId(): string {
+export function newId(): string {
   counter += 1;
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -136,8 +151,22 @@ export function placement(existingCount: number): { x: number; y: number } {
   };
 }
 
-export function createStickerItem(stickerId: string, existingCount: number): CompositionItem {
-  return { id: newId(), kind: 'sticker', stickerId, ...placement(existingCount), scale: 1, rotation: 0 };
+/** A sticker where it was dropped, or (without a position) on the next free spot of the spiral. */
+export function createStickerItem(
+  stickerId: string,
+  existingCount: number,
+  at?: { x: number; y: number },
+): CompositionItem {
+  const { x, y } = at ?? placement(existingCount);
+  return {
+    id: newId(),
+    kind: 'sticker',
+    stickerId,
+    x: clamp(x, 0, 1),
+    y: clamp(y, 0, 1),
+    scale: 1,
+    rotation: 0,
+  };
 }
 
 export function createTextItem(text: string, color: string, existingCount: number): CompositionItem {

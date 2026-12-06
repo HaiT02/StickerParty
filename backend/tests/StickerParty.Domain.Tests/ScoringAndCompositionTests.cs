@@ -107,6 +107,91 @@ public class CompositionTests
     }
 
     [Fact]
+    public void Sanitize_keeps_a_drawing_on_the_canvas_and_covering_all_of_it()
+    {
+        var input = new Composition([
+            new CompositionItem
+            {
+                Id = "d",
+                Kind = CompositionItemKind.Drawing,
+                X = 0.1,
+                Scale = 3,
+                Rotation = 45,
+                Text = "sneaky",
+                Strokes =
+                [
+                    new Stroke { Color = "#c0392b", Width = 999, Points = [-5, 10, 2000, 900] },
+                    new Stroke { Color = "#C0392B", Erase = true, Width = 0, Points = [500, 300] },
+                ],
+            },
+        ]);
+
+        var item = Composition.Sanitize(input, StickerCatalog.Contains).Items[0];
+
+        Assert.Equal((0.5, 0.5, 1d, 0d), (item.X, item.Y, item.Scale, item.Rotation));
+        Assert.Null(item.Text);
+        var ink = item.Strokes![0];
+        Assert.Equal("#C0392B", ink.Color);
+        Assert.Equal(Composition.MaxStrokeWidth, ink.Width);
+        Assert.Equal([0, 10, Composition.DrawingWidth, Composition.DrawingHeight], ink.Points);
+        var eraser = item.Strokes[1];
+        Assert.Null(eraser.Color);
+        Assert.Equal(Composition.MinStrokeWidth, eraser.Width);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Sanitize_rejects_drawings_without_whole_points(int numbers)
+    {
+        var input = new Composition([
+            new CompositionItem
+            {
+                Id = "d",
+                Kind = CompositionItemKind.Drawing,
+                Strokes = [new Stroke { Color = "#000000", Points = Enumerable.Repeat(5, numbers).ToArray() }],
+            },
+        ]);
+
+        Assert.Throws<GameRuleException>(() => Composition.Sanitize(input, StickerCatalog.Contains));
+        Assert.Throws<GameRuleException>(() => Composition.Sanitize(
+            new Composition([new CompositionItem { Id = "e", Kind = CompositionItemKind.Drawing }]), StickerCatalog.Contains));
+    }
+
+    [Fact]
+    public void Sanitize_limits_how_detailed_a_drawing_can_be_over_all_layers()
+    {
+        static CompositionItem Layer(string id, int points) => new()
+        {
+            Id = id,
+            Kind = CompositionItemKind.Drawing,
+            Strokes = [new Stroke { Color = "#000000", Points = Enumerable.Repeat(100, points * 2).ToArray() }],
+        };
+        var half = Composition.MaxDrawingPoints / 2;
+
+        Composition.Sanitize(new Composition([Layer("a", half), Layer("b", half)]), StickerCatalog.Contains);
+        Assert.Throws<GameRuleException>(() =>
+            Composition.Sanitize(new Composition([Layer("a", half), Layer("b", half + 1)]), StickerCatalog.Contains));
+    }
+
+    [Fact]
+    public void A_drawing_with_new_strokes_is_not_the_same_as_before()
+    {
+        var before = new CompositionItem
+        {
+            Id = "d",
+            Kind = CompositionItemKind.Drawing,
+            Strokes = [new Stroke { Color = "#000000", Points = [1, 2, 3, 4] }],
+        };
+        var same = before with { Strokes = [new Stroke { Color = "#000000", Points = [1, 2, 3, 4] }] };
+        var more = before with { Strokes = [.. before.Strokes, new Stroke { Erase = true, Points = [1, 2] }] };
+
+        Assert.True(before.SameContentAs(same));
+        Assert.False(before.SameContentAs(more));
+    }
+
+    [Fact]
     public void Sanitize_trims_text_and_defaults_invalid_colours()
     {
         var input = new Composition([new CompositionItem { Id = "t", Kind = CompositionItemKind.Text, Text = "  hello  ", Color = "red; background:url(x)", StickerId = "star" }]);

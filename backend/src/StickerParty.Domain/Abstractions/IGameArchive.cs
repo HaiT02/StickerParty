@@ -12,6 +12,12 @@ public interface IGameArchive
 {
     Task SaveGuestAsync(Guid userId, string nickname, string avatar, DateTimeOffset createdAt, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Makes sure the player in a valid token has a user row. A guest's row is made again from the
+    /// token (the database may have been reset); an account cannot be, so false means it is gone.
+    /// </summary>
+    Task<bool> EnsureUserAsync(Guid userId, string nickname, string avatar, bool isAccount, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>Updates nickname and avatar. Returns false when the guest does not exist.</summary>
     Task<bool> UpdateGuestAsync(Guid userId, string nickname, string avatar, CancellationToken cancellationToken);
 

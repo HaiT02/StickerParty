@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { giphyUrl } from '../lib/giphy';
 import { loadGuest } from '../lib/identity';
 import type { Gif, GifKind, Sticker } from '../lib/types';
+import { useStickerDrag } from './stickerDrag';
 
 interface GifPickerProps {
   /** What the player typed in the palette's search box. */
@@ -73,14 +74,14 @@ export function GifPicker({ search, disabled = false, onPick }: GifPickerProps) 
     }
   };
 
-  const pick = (gif: Gif) =>
-    onPick({
-      id: gif.stickerId,
-      name: gif.title,
-      category: 'GIFs',
-      assetPath: giphyUrl(gif.stickerId),
-      emoji: null,
-    });
+  const drag = useStickerDrag();
+  const asSticker = (gif: Gif): Sticker => ({
+    id: gif.stickerId,
+    name: gif.title,
+    category: 'GIFs',
+    assetPath: giphyUrl(gif.stickerId),
+    emoji: null,
+  });
 
   if (!guest) return <p className="muted">Join a game to use GIFs.</p>;
 
@@ -123,12 +124,23 @@ export function GifPicker({ search, disabled = false, onPick }: GifPickerProps) 
               <button
                 type="button"
                 className="palette__sticker gifs__item"
-                onClick={() => pick(gif)}
+                onPointerDown={(e) =>
+                  drag?.begin(e, { preview: { src: gif.previewUrl }, resolve: () => asSticker(gif) })
+                }
+                onClick={() => {
+                  if (!drag?.consumeClick()) onPick(asSticker(gif));
+                }}
                 disabled={disabled}
                 aria-label={`Add ${gif.title}`}
                 title={gif.title}
               >
-                <img src={gif.previewUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                <img
+                  src={gif.previewUrl}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                />
               </button>
             </li>
           ))}

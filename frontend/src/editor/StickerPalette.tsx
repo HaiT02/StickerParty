@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { MyStickers } from '../components/MyStickers';
 import { GifPicker } from './GifPicker';
+import { useStickerDrag } from './stickerDrag';
 import { useCustomStickers } from '../hooks/useCustomStickers';
 import { useStickers } from '../hooks/useStickers';
 import { customStickerUrl } from '../lib/customStickers';
@@ -20,7 +21,10 @@ const ALL = 'All';
 const MINE = 'My stickers';
 const GIFS = 'GIFs';
 
-/** Searchable sticker library. Clicking (or Enter/Space) adds a sticker to the canvas. */
+/**
+ * Searchable sticker library. Clicking (or Enter/Space) adds a sticker to the canvas; in the
+ * editor a sticker can also be dragged to where it should go.
+ */
 export function StickerPalette({
   onPick,
   disabled = false,
@@ -35,6 +39,7 @@ export function StickerPalette({
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(ALL);
   const searchId = useId();
+  const drag = useStickerDrag();
 
   const categories = useMemo(
     () => [
@@ -113,7 +118,15 @@ export function StickerPalette({
                 <button
                   type="button"
                   className="palette__sticker"
-                  onClick={() => onPick(sticker)}
+                  onPointerDown={(e) =>
+                    drag?.begin(e, {
+                      preview: { src: sticker.assetPath, emoji: sticker.emoji },
+                      resolve: () => sticker,
+                    })
+                  }
+                  onClick={() => {
+                    if (!drag?.consumeClick()) onPick(sticker);
+                  }}
                   disabled={disabled}
                   aria-label={`Add ${sticker.name}`}
                   title={sticker.name}
@@ -123,7 +136,7 @@ export function StickerPalette({
                       {sticker.emoji}
                     </span>
                   ) : (
-                    <img src={sticker.assetPath ?? ''} alt="" loading="lazy" />
+                    <img src={sticker.assetPath ?? ''} alt="" loading="lazy" draggable={false} />
                   )}
                 </button>
               </li>

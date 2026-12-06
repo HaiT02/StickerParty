@@ -26,6 +26,30 @@ public sealed class ChallengeTests(StickerPartyFactory factory) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_pen_drawing_is_saved_and_shown_as_the_browser_sends_it()
+    {
+        var guest = await factory.CreateGuestAsync("Painter");
+        using var client = factory.CreateClientFor(guest);
+        // Exactly what the editor sends: a drawing layer with a pen stroke and an eraser stroke.
+        const string body = """
+            {"composition":{"items":[{"id":"layer-1","kind":"drawing","x":0.5,"y":0.5,"scale":1,"rotation":0,
+              "strokes":[{"color":"#d63a2f","width":14,"points":[100,75,500,375]},
+                         {"color":null,"width":25,"erase":true,"points":[300,225]}]}]}}
+            """;
+
+        var created = await client.PostAsync(Entries, new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var json = await created.Content.ReadAsStringAsync();
+        Assert.Contains("\"kind\":\"drawing\"", json, StringComparison.Ordinal);
+        var entry = (await created.Content.ReadFromJsonAsync<ChallengeEntryDto>(StickerPartyFactory.Json))!;
+        var strokes = entry.Composition.Items.Single().Strokes!;
+        Assert.Equal("#D63A2F", strokes[0].Color);
+        Assert.Equal([100, 75, 500, 375], strokes[0].Points);
+        Assert.True(strokes[1].Erase);
+    }
+
+    [Fact]
     public async Task Players_make_one_picture_a_day_and_like_each_others()
     {
         var ana = await factory.CreateGuestAsync("Ana", "frog");

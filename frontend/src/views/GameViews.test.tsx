@@ -1,7 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { render as plainRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { PlayerList } from '../components/PlayerList';
+import { ToastProvider } from '../components/Toasts';
 import { missingPieceProblem } from '../lib/composition';
 import { timeUntil } from '../lib/time';
 import type { CompetitiveState, ExquisiteState, Player, RoomState, TelephoneState } from '../lib/types';
@@ -11,6 +13,9 @@ import { PromptWritingView } from './PromptWritingView';
 import { RoundResultsView } from './ResultsViews';
 import { ChainStrip, TelephoneTurnView, TelephoneWaitingView } from './TelephoneViews';
 import { VotingView } from './VotingView';
+
+// The editor shows problems (such as a sticker that could not be added) as toasts.
+const render = (ui: ReactElement) => plainRender(ui, { wrapper: ToastProvider });
 
 vi.mock('../hooks/useStickers', () => ({
   useStickers: () => ({ stickers: [], byId: new Map(), loading: false, error: null }),

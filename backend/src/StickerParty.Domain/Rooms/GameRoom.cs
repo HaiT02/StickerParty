@@ -1084,13 +1084,12 @@ public sealed class GameRoom
         }
     }
 
-    /// <summary>Items that were not in the previous picture (the same id with the same sticker or text).</summary>
+    /// <summary>Items that were not in the previous picture (the same id showing the same sticker, text or strokes).</summary>
     private static List<CompositionItem> NewItems(Composition previous, Composition composition)
     {
         var before = previous.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
         return composition.Items
-            .Where(i => !before.TryGetValue(i.Id, out var old) ||
-                        old.Kind != i.Kind || old.StickerId != i.StickerId || old.Text != i.Text)
+            .Where(i => !before.TryGetValue(i.Id, out var old) || !old.SameContentAs(i))
             .ToList();
     }
 

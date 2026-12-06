@@ -53,8 +53,13 @@ Built as a degree project with React + TypeScript, ASP.NET Core, SignalR and Pos
   *allow text* and *allow players' own stickers and GIFs*. The server checks every rule when a picture is handed in.
 - **Real-time lobby** – players with their characters, free seats, host badge and connection status update live over
   SignalR. Invite with a link, the native share sheet on phones, or a QR code.
+- **Pen and eraser** – a *Pen* tab beside *Stickers* and *Text* draws on the canvas with 11 colours and 4 sizes.
+  The eraser only rubs out pen lines, never stickers or text. Lines are kept as simplified vector strokes (not
+  pixels), so a drawing stays small, sharp at any size, and is checked by the server like everything else.
+- **Drag stickers out** – stickers, own stickers and GIFs can be dragged from the library to where they should go on
+  the canvas with a mouse or pen; clicking still adds them, and on phones a tap does.
 - **Sticker editor** – add, move, resize, rotate, layer, delete and undo; text stickers with colours; full keyboard
-  support (arrow keys move, `+`/`-` resize, `[`/`]` rotate, `Delete` removes, `Ctrl+Z` undoes).
+  support (arrow keys move, `+`/`-` resize, `Q`/`E` rotate, `Delete` removes, `Ctrl+Z` undoes).
 - **Server-controlled timers** – the server owns every deadline; clients only display a countdown that is corrected
   for clock drift. Phases end early when everyone is ready.
 - **Anonymous voting and scoring** – 100 points per vote, +50 bonus to the round's top creation(s), shared

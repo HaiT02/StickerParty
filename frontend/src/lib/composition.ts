@@ -1,9 +1,12 @@
 import type { CSSProperties } from 'react';
 import { lookupSticker } from './customStickers';
+import { inkReachesBelow, sameStrokes } from './drawing';
 import type { Composition, CompositionItem, Sticker } from './types';
 
 /** Shared positioning so the editor and the read-only view render identically. */
 export function itemStyle(item: CompositionItem): CSSProperties {
+  // A drawing layer always covers the whole canvas.
+  if (item.kind === 'drawing') return {};
   return {
     left: `${item.x * 100}%`,
     top: `${item.y * 100}%`,
@@ -23,15 +26,22 @@ export function describeComposition(composition: Composition, byId: Map<string, 
   const parts = [];
   if (stickers.length > 0) parts.push(`stickers: ${stickers.join(', ')}`);
   if (texts.length > 0) parts.push(`text: ${texts.join(', ')}`);
+  if (composition.items.some((item) => item.kind === 'drawing')) parts.push('a pen drawing');
   return `Composition with ${parts.join('; ')}`;
 }
 
-/** Items that were not in the previous picture (the same id with the same sticker or text). */
+/** Items that were not in the previous picture (the same id showing the same sticker, text or strokes). */
 export function newItems(items: CompositionItem[], previous: CompositionItem[] = []): CompositionItem[] {
   const before = new Map(previous.map((item) => [item.id, item]));
   return items.filter((item) => {
     const old = before.get(item.id);
-    return !old || old.kind !== item.kind || old.stickerId !== item.stickerId || old.text !== item.text;
+    return (
+      !old ||
+      old.kind !== item.kind ||
+      old.stickerId !== item.stickerId ||
+      old.text !== item.text ||
+      (item.kind === 'drawing' && !sameStrokes(old.strokes, item.strokes))
+    );
   });
 }
 
@@ -54,7 +64,9 @@ export const PART_EDGE = 0.22;
 /** True if anything in the picture reaches down into the strip that is shown. */
 export function reachesBottom(composition: Composition): boolean {
   // A sticker is about 20% of the canvas width wide and tall, which is ~27% of its height.
-  return composition.items.some(
-    (item) => item.y + (item.kind === 'text' ? 0.05 : 0.133) * item.scale > 1 - PART_EDGE,
+  return composition.items.some((item) =>
+    item.kind === 'drawing'
+      ? inkReachesBelow(item, 1 - PART_EDGE)
+      : item.y + (item.kind === 'text' ? 0.05 : 0.133) * item.scale > 1 - PART_EDGE,
   );
 }

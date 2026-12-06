@@ -20,6 +20,9 @@ builder.Services
     {
         options.AddFilter<GameRuleHubFilter>();
         options.EnableDetailedErrors = builder.Environment.IsDevelopment();
+
+        // A picture with a detailed pen drawing is bigger than the 32 KB default.
+        options.MaximumReceiveMessageSize = 128 * 1024;
     })
     .AddJsonProtocol(options => JsonConfig.Apply(options.PayloadSerializerOptions));
 

@@ -15,6 +15,32 @@ public sealed class GameArchive(StickerPartyDbContext db) : IGameArchive
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<bool> EnsureUserAsync(Guid userId, string nickname, string avatar, bool isAccount, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await db.Users.AnyAsync(u => u.Id == userId, cancellationToken))
+        {
+            return true;
+        }
+
+        if (isAccount)
+        {
+            return false;
+        }
+
+        db.Users.Add(new UserEntity { Id = userId, Nickname = nickname, Avatar = avatar, CreatedAt = now.UtcDateTime });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            // Two requests made the row at the same time; one of them won.
+            db.ChangeTracker.Clear();
+            return await db.Users.AnyAsync(u => u.Id == userId, cancellationToken);
+        }
+    }
+
     public async Task<bool> UpdateGuestAsync(Guid userId, string nickname, string avatar, CancellationToken cancellationToken)
     {
         var user = await db.Users.FindAsync([userId], cancellationToken);

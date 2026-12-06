@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+using StickerParty.Api.Auth;
 using StickerParty.Api.Contracts;
 using StickerParty.Api.Tests.Infrastructure;
 using StickerParty.Domain.Compositions;
@@ -61,6 +63,32 @@ public sealed class CustomStickerTests(StickerPartyFactory factory) : IClassFixt
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("invalid_image", problem.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_guest_whose_user_row_is_gone_can_still_upload()
+    {
+        // A token from before the database was reset is still validly signed, but its user row is missing.
+        var tokens = factory.Services.GetRequiredService<GuestTokenService>();
+        var guest = tokens.Issue(Guid.NewGuid(), "Lost", "frog");
+        using var client = factory.CreateClientFor(guest);
+
+        var upload = await UploadAsync(client);
+        var again = await UploadAsync(client);
+
+        Assert.Equal(upload.ImageId, again.ImageId);
+    }
+
+    [Fact]
+    public async Task An_account_that_no_longer_exists_is_not_let_in()
+    {
+        var tokens = factory.Services.GetRequiredService<GuestTokenService>();
+        var gone = tokens.Issue(Guid.NewGuid(), "Gone", "frog", "gone_account");
+        using var client = factory.CreateClientFor(gone);
+
+        var response = await client.PostAsync(new Uri("/api/images", UriKind.Relative), Picture(Png, "cat.png"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

@@ -1749,6 +1749,167 @@ dialog.dialog--fullscreen {
   outline-offset: 5px;
 }
 
+/* Tool tabs beside the canvas: stickers, text and the pen. */
+.tools {
+  padding: 0;
+  overflow: hidden;
+}
+.tools__tabs {
+  display: flex;
+  border-bottom: 2.5px solid var(--ink);
+}
+.tools__tab {
+  flex: 1;
+  min-height: 44px;
+  padding: 0.4rem 0.3rem;
+  white-space: nowrap;
+  border: 0;
+  border-right: 2px solid var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tools__tab:last-child {
+  border-right: 0;
+}
+.tools__tab[aria-selected='true'] {
+  background: var(--yellow);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.tools__tab:focus-visible {
+  outline: 3px dashed var(--focus);
+  outline-offset: -5px;
+}
+.tools__panel .palette.card {
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.tools__panel .palette__title {
+  display: none;
+}
+
+/* The pen. */
+.pen-tool {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.pen-tool__modes,
+.pen-tool__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.pen-tool__sizes legend {
+  width: 100%;
+}
+.pen-tool__mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.pen-tool__mode.is-on {
+  background: var(--lavender);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.pen-tool__mode:has(input:focus-visible),
+.pen-size input:focus-visible + .pen-size__box {
+  outline: 3px dashed var(--focus);
+  outline-offset: 3px;
+}
+.pen-size input {
+  position: absolute;
+  opacity: 0;
+}
+.pen-size__box {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+.pen-size input:checked + .pen-size__box {
+  background: var(--yellow);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.pen-size__dot {
+  display: block;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+.pen-tool fieldset:disabled .swatch__dot {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* A drawing layer covers the whole canvas and never takes the pointer. */
+.canvas-item--drawing {
+  inset: 0;
+  pointer-events: none;
+}
+.drawing-layer {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stage--pen {
+  cursor: crosshair;
+}
+.stage--pen .canvas-item {
+  pointer-events: none;
+}
+.stage--erase {
+  cursor: cell;
+}
+
+/* Dragging a sticker out of the library. */
+.stage--drop {
+  outline: 4px dashed var(--focus);
+  outline-offset: 4px;
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  width: 72px;
+  transform: translate(-50%, -50%) rotate(-6deg) scale(0.9);
+  pointer-events: none;
+  opacity: 0.85;
+  transition: transform 0.1s;
+}
+.drag-ghost--over {
+  transform: translate(-50%, -50%) rotate(0deg) scale(1.05);
+  opacity: 1;
+}
+.drag-ghost img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(3px 4px 0 rgba(43, 43, 43, 0.25));
+}
+.drag-ghost__emoji {
+  display: block;
+  font-size: 56px;
+  line-height: 1;
+  text-align: center;
+}
+body.is-dragging-sticker,
+body.is-dragging-sticker * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-ghost {
+    transition: none;
+  }
+}
+
 .submit-bar {
   display: flex;
   align-items: center;

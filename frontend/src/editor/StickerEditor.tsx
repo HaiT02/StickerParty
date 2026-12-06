@@ -10,19 +10,43 @@ import {
 } from 'react';
 import { itemStyle, newItems } from '../lib/composition';
 import { ItemContent } from '../components/CompositionView';
+import { DrawingLayer } from '../components/DrawingLayer';
+import { useToasts } from '../components/Toasts';
 import { useStickers } from '../hooks/useStickers';
-import { TEXT_MAX_LENGTH, type Composition, type CompositionItem, type Sticker } from '../lib/types';
+import {
+  addPoint,
+  applyStroke,
+  DEFAULT_PEN,
+  type PenSettings,
+  drawingSize,
+  ERASER_FACTOR,
+  isDrawing,
+  MAX_DRAWING_POINTS,
+  MAX_STROKES,
+  simplify,
+  toCanvasPoint,
+} from '../lib/drawing';
+import {
+  TEXT_MAX_LENGTH,
+  type Composition,
+  type CompositionItem,
+  type Sticker,
+  type Stroke,
+} from '../lib/types';
 import {
   createStickerItem,
   createTextItem,
   FINE_MOVE_STEP,
   MAX_ITEMS,
+  newId,
   MOVE_STEP,
   ROTATE_STEP,
   SCALE_STEP,
   type EditorAction,
   type EditorState,
 } from './compositionReducer';
+import { PenTool } from './PenTool';
+import { StickerDropper } from './stickerDrag';
 import { StickerPalette } from './StickerPalette';
 import { lookupSticker } from '../lib/customStickers';
 import { playSound } from '../lib/sound';
@@ -35,6 +59,13 @@ const TEXT_COLORS = [
   { name: 'Purple', value: '#6B3FA0' },
   { name: 'White', value: '#FFFFFF' },
 ];
+
+type Tool = 'stickers' | 'text' | 'pen';
+
+const TOOL_LABELS: Record<Tool, string> = { stickers: 'Stickers', text: 'Text', pen: 'Pen' };
+
+/** Id of the layer a stroke in progress is shown on, before it is committed. */
+const LIVE_LAYER_ID = 'drawing-in-progress';
 
 type Gesture =
   | { kind: 'move'; id: string; startX: number; startY: number; itemX: number; itemY: number }
@@ -79,7 +110,8 @@ interface StickerEditorProps {
 
 /**
  * The creation canvas. Everything that can be done with the mouse or touch also
- * works with the keyboard (arrow keys, +/-, Q/E, Delete) and the toolbar buttons.
+ * works with the keyboard (arrow keys, +/-, Q/E, Delete) and the toolbar buttons;
+ * the pen is the one tool that needs a pointer.
  */
 export function StickerEditor({
   state,
@@ -101,6 +133,15 @@ export function StickerEditor({
   const [textColor, setTextColor] = useState(TEXT_COLORS[0]!.value);
   const textId = useId();
   const helpId = useId();
+  const tabsId = useId();
+  const { showError } = useToasts();
+  const [tool, setTool] = useState<Tool>('stickers');
+  const [pen, setPen] = useState<PenSettings>(DEFAULT_PEN);
+  const strokeRef = useRef<{ pointerId: number; points: number[] } | null>(null);
+  const [live, setLive] = useState<Stroke | null>(null);
+  const tools: Tool[] = allowText ? ['stickers', 'text', 'pen'] : ['stickers', 'pen'];
+  const activeTool = tools.includes(tool) ? tool : 'stickers';
+  const drawingMode = activeTool === 'pen' && !disabled;
 
   const selected = state.items.find((item) => item.id === state.selectedId) ?? null;
   const full = state.items.length >= MAX_ITEMS;
@@ -110,11 +151,91 @@ export function StickerEditor({
   );
   const stickerLimitReached = maxStickers > 0 && addedStickers >= maxStickers;
 
-  const addSticker = (sticker: Sticker) => {
-    if (disabled || full || stickerLimitReached) return;
-    dispatch({ type: 'add', item: createStickerItem(sticker.id, state.items.length) });
+  const canAddSticker = !disabled && !full && !stickerLimitReached;
+
+  const addSticker = (sticker: Sticker, at?: { x: number; y: number }) => {
+    if (!canAddSticker) return;
+    dispatch({ type: 'add', item: createStickerItem(sticker.id, state.items.length, at) });
     playSound('pop');
   };
+
+  // ------------------------------------------------------------ pen
+
+  const size = drawingSize(state.items);
+  const hasDrawing = state.items.some(isDrawing);
+  const topIsDrawing = state.items.at(-1)?.kind === 'drawing';
+  const penProblem =
+    size.strokes >= MAX_STROKES || size.points >= MAX_DRAWING_POINTS
+      ? 'The drawing is as detailed as it can get. Erase or clear some of it to draw more.'
+      : full && !topIsDrawing && !pen.erase
+        ? `The picture is full (${MAX_ITEMS} items). Remove something to draw on top.`
+        : null;
+
+  const strokeFrom = (points: number[]): Stroke =>
+    pen.erase
+      ? { color: null, width: Math.round(pen.size * ERASER_FACTOR), erase: true, points }
+      : { color: pen.color, width: pen.size, points };
+
+  const startStroke = (event: PointerEvent) => {
+    const stage = stageRef.current;
+    if (!drawingMode || !stage || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    const point = toCanvasPoint(stage.getBoundingClientRect(), event.clientX, event.clientY);
+    strokeRef.current = { pointerId: event.pointerId, points: [...point] };
+    stage.setPointerCapture(event.pointerId);
+    setLive(strokeFrom([...point]));
+  };
+
+  const continueStroke = (event: PointerEvent) => {
+    const stroke = strokeRef.current;
+    const stage = stageRef.current;
+    if (!stroke || !stage || event.pointerId !== stroke.pointerId) return false;
+    const rect = stage.getBoundingClientRect();
+    // Coalesced events keep fast lines smooth where the browser offers them.
+    const events = event.nativeEvent.getCoalescedEvents?.() ?? [];
+    let added = false;
+    for (const e of events.length > 0 ? events : [event.nativeEvent]) {
+      const [x, y] = toCanvasPoint(rect, e.clientX, e.clientY);
+      added = addPoint(stroke.points, x, y) || added;
+    }
+    if (added) setLive(strokeFrom([...stroke.points]));
+    return true;
+  };
+
+  const endStroke = (event: PointerEvent) => {
+    const stroke = strokeRef.current;
+    if (!stroke || event.pointerId !== stroke.pointerId) return false;
+    strokeRef.current = null;
+    setLive(null);
+    dispatch({ type: 'draw', stroke: strokeFrom(simplify(stroke.points)), layerId: newId() });
+    return true;
+  };
+
+  const chooseTool = (next: Tool) => {
+    setTool(next);
+    if (next === 'pen') dispatch({ type: 'select', id: null });
+  };
+
+  const onTabKeyDown = (event: KeyboardEvent) => {
+    const index = tools.indexOf(activeTool);
+    const next =
+      event.key === 'ArrowRight'
+        ? tools[(index + 1) % tools.length]
+        : event.key === 'ArrowLeft'
+          ? tools[(index - 1 + tools.length) % tools.length]
+          : event.key === 'Home'
+            ? tools[0]
+            : event.key === 'End'
+              ? tools[tools.length - 1]
+              : undefined;
+    if (!next) return;
+    event.preventDefault();
+    chooseTool(next);
+    document.getElementById(`${tabsId}-${next}`)?.focus();
+  };
+
+  // What the canvas shows: the stroke being drawn is previewed exactly as it will be saved.
+  const shownItems = live ? applyStroke(state.items, live, LIVE_LAYER_ID, MAX_ITEMS) : state.items;
 
   const addText = () => {
     const value = text.trim();
@@ -166,6 +287,7 @@ export function StickerEditor({
   };
 
   const onPointerMove = (event: PointerEvent) => {
+    if (continueStroke(event)) return;
     const gesture = gestureRef.current;
     const stage = stageRef.current;
     if (!gesture || !stage) return;
@@ -190,7 +312,8 @@ export function StickerEditor({
     }
   };
 
-  const endGesture = () => {
+  const endGesture = (event?: PointerEvent) => {
+    if (event && endStroke(event)) return;
     gestureRef.current = null;
   };
 
@@ -231,238 +354,304 @@ export function StickerEditor({
     }
   };
 
-  const itemName = (item: CompositionItem) =>
-    item.kind === 'text'
-      ? `Text "${item.text}"`
-      : `${lookupSticker(byId, item.stickerId)?.name ?? 'Sticker'} sticker`;
+  const itemName = (item: CompositionItem) => {
+    if (item.kind === 'text') return `Text "${item.text}"`;
+    const name = lookupSticker(byId, item.stickerId)?.name ?? 'Sticker';
+    return /sticker$/i.test(name) ? name : `${name} sticker`;
+  };
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Ctrl+Z from focused children
-    <div className="editor" onKeyDown={onEditorKeyDown}>
-      <div className="editor__canvas-column">
-        {above}
-        <p id={helpId} className="visually-hidden">
-          Canvas for: {label}.{base?.items.length ? ' The starting stickers are locked in place.' : ''} Select
-          an item, then use the arrow keys to move it, plus and minus to resize, Q and E to rotate, Page Up
-          and Page Down to change layer, and Delete to remove it.
-        </p>
-        <div
-          ref={stageRef}
-          className={`stage stage--editable ${disabled ? 'stage--locked' : ''}`}
-          role="group"
-          aria-label={`Canvas: ${label}`}
-          aria-describedby={helpId}
-          onPointerDown={() => dispatch({ type: 'select', id: null })}
-          onPointerMove={onPointerMove}
-          onPointerUp={endGesture}
-          onPointerCancel={endGesture}
-        >
-          {state.items.length === 0 && !base?.items.length && (
-            <p className="stage__hint" aria-hidden="true">
-              Pick stickers from the library{allowText ? ' or add some text' : ''} ✏️
-            </p>
-          )}
-          {base?.items.map((item) => (
-            <div
-              key={`base-${item.id}`}
-              className={`canvas-item canvas-item--${item.kind} canvas-item--locked`}
-              style={itemStyle(item)}
-              aria-hidden="true"
-            >
-              <ItemContent
-                item={item}
-                sticker={item.stickerId ? lookupSticker(byId, item.stickerId) : undefined}
-              />
-            </div>
-          ))}
-          {state.items.map((item) => {
-            const isSelected = item.id === state.selectedId;
-            return (
+    <StickerDropper
+      stageRef={stageRef}
+      enabled={canAddSticker}
+      onDrop={(sticker, at) => addSticker(sticker, at)}
+      onError={showError}
+    >
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Ctrl+Z from focused children */}
+      <div className="editor" onKeyDown={onEditorKeyDown}>
+        <div className="editor__canvas-column">
+          {above}
+          <p id={helpId} className="visually-hidden">
+            Canvas for: {label}.{base?.items.length ? ' The starting stickers are locked in place.' : ''}{' '}
+            Select an item, then use the arrow keys to move it, plus and minus to resize, Q and E to rotate,
+            Page Up and Page Down to change layer, and Delete to remove it. With the Pen tool, draw on the
+            canvas with a mouse, finger or stylus; the eraser only rubs out pen lines.
+          </p>
+          <div
+            ref={stageRef}
+            className={`stage stage--editable ${disabled ? 'stage--locked' : ''} ${drawingMode ? `stage--pen ${pen.erase ? 'stage--erase' : ''}` : ''}`}
+            role="group"
+            aria-label={`Canvas: ${label}`}
+            aria-describedby={helpId}
+            onPointerDown={(e) => {
+              if (drawingMode) startStroke(e);
+              else dispatch({ type: 'select', id: null });
+            }}
+            onPointerMove={onPointerMove}
+            onPointerUp={endGesture}
+            onPointerCancel={endGesture}
+          >
+            {shownItems.length === 0 && !base?.items.length && (
+              <p className="stage__hint" aria-hidden="true">
+                {drawingMode
+                  ? 'Draw here ✏️'
+                  : `Pick or drag stickers from the library${allowText ? ', add some text' : ''} or draw ✏️`}
+              </p>
+            )}
+            {base?.items.map((item) => (
               <div
-                key={item.id}
-                className={`canvas-item canvas-item--${item.kind} ${isSelected ? 'canvas-item--selected' : ''}`}
+                key={`base-${item.id}`}
+                className={`canvas-item canvas-item--${item.kind} canvas-item--locked`}
                 style={itemStyle(item)}
-                role="button"
-                tabIndex={disabled ? -1 : 0}
-                aria-label={`${itemName(item)}${isSelected ? ', selected' : ''}`}
-                aria-pressed={isSelected}
-                onFocus={() => !disabled && dispatch({ type: 'select', id: item.id })}
-                onKeyDown={(e) => onItemKeyDown(e, item)}
-                onPointerDown={(e) => startGesture(e, item, 'move')}
-                onPointerMove={onPointerMove}
-                onPointerUp={endGesture}
+                aria-hidden="true"
               >
                 <ItemContent
                   item={item}
                   sticker={item.stickerId ? lookupSticker(byId, item.stickerId) : undefined}
                 />
-                {isSelected && !disabled && (
-                  <>
-                    <span
-                      className="canvas-item__handle canvas-item__handle--rotate"
-                      aria-hidden="true"
-                      onPointerDown={(e) => startGesture(e, item, 'rotate')}
-                      onPointerMove={onPointerMove}
-                      onPointerUp={endGesture}
-                    />
-                    <span
-                      className="canvas-item__handle canvas-item__handle--resize"
-                      aria-hidden="true"
-                      onPointerDown={(e) => startGesture(e, item, 'resize')}
-                      onPointerMove={onPointerMove}
-                      onPointerUp={endGesture}
-                    />
-                  </>
-                )}
               </div>
-            );
-          })}
-        </div>
-
-        <div className="toolbar" role="toolbar" aria-label="Edit selected item">
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={!selected || disabled}
-            onClick={() => selected && update(selected, { scale: selected.scale - SCALE_STEP })}
-          >
-            <span aria-hidden="true">➖</span> Smaller
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={!selected || disabled}
-            onClick={() => selected && update(selected, { scale: selected.scale + SCALE_STEP })}
-          >
-            <span aria-hidden="true">➕</span> Bigger
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={!selected || disabled}
-            onClick={() => selected && update(selected, { rotation: selected.rotation - ROTATE_STEP })}
-          >
-            <span aria-hidden="true">↺</span> Rotate left
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={!selected || disabled}
-            onClick={() => selected && update(selected, { rotation: selected.rotation + ROTATE_STEP })}
-          >
-            <span aria-hidden="true">↻</span> Rotate right
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={!selected || disabled}
-            onClick={() => selected && dispatch({ type: 'reorder', id: selected.id, direction: 'forward' })}
-          >
-            Bring forward
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={!selected || disabled}
-            onClick={() => selected && dispatch({ type: 'reorder', id: selected.id, direction: 'backward' })}
-          >
-            Send back
-          </button>
-          <button
-            type="button"
-            className="btn btn--small btn--danger"
-            disabled={!selected || disabled}
-            onClick={() => selected && remove(selected)}
-          >
-            <span aria-hidden="true">🗑️</span> Delete
-          </button>
-          <span className="toolbar__spacer" />
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={state.history.length === 0 || disabled}
-            onClick={() => dispatch({ type: 'undo' })}
-          >
-            <span aria-hidden="true">↩</span> Undo
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            disabled={state.items.length === 0 || disabled}
-            onClick={() => dispatch({ type: 'clear' })}
-          >
-            Clear
-          </button>
-        </div>
-        <p className="muted small">
-          {maxStickers > 0 ? (
-            <strong className={stickerLimitReached ? 'editor__limit--full' : ''}>
-              {addedStickers} / {maxStickers} stickers
-            </strong>
-          ) : (
-            <>
-              {state.items.length} / {MAX_ITEMS} items
-            </>
-          )}{' '}
-          · Tip: select an item and use the arrow keys, + / −, Q / E and Delete.
-        </p>
-      </div>
-
-      <div className="editor__side">
-        {allowText && (
-          <form
-            className="card text-tool"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addText();
-            }}
-          >
-            <h3 className="palette__title">Text</h3>
-            <label htmlFor={textId} className="field-label">
-              Write something
-            </label>
-            <input
-              id={textId}
-              className="input"
-              value={text}
-              maxLength={TEXT_MAX_LENGTH}
-              onChange={(e) => setText(e.target.value)}
-              disabled={disabled}
-              placeholder="When the Wi-Fi dies…"
-            />
-            <fieldset className="swatches" disabled={disabled}>
-              <legend className="field-label">Text colour</legend>
-              {TEXT_COLORS.map((color) => (
-                <label key={color.value} className="swatch" title={color.name}>
-                  <input
-                    type="radio"
-                    name={`${textId}-color`}
-                    value={color.value}
-                    checked={textColor === color.value}
-                    onChange={() => setTextColor(color.value)}
+            ))}
+            {shownItems.map((item) => {
+              if (item.kind === 'drawing') {
+                return (
+                  <div key={item.id} className="canvas-item canvas-item--drawing" aria-hidden="true">
+                    <DrawingLayer strokes={item.strokes ?? []} />
+                  </div>
+                );
+              }
+              const isSelected = item.id === state.selectedId;
+              return (
+                <div
+                  key={item.id}
+                  className={`canvas-item canvas-item--${item.kind} ${isSelected ? 'canvas-item--selected' : ''}`}
+                  style={itemStyle(item)}
+                  role="button"
+                  tabIndex={disabled || drawingMode ? -1 : 0}
+                  aria-label={`${itemName(item)}${isSelected ? ', selected' : ''}`}
+                  aria-pressed={isSelected}
+                  onFocus={() => !disabled && dispatch({ type: 'select', id: item.id })}
+                  onKeyDown={(e) => onItemKeyDown(e, item)}
+                  onPointerDown={(e) => startGesture(e, item, 'move')}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={endGesture}
+                >
+                  <ItemContent
+                    item={item}
+                    sticker={item.stickerId ? lookupSticker(byId, item.stickerId) : undefined}
                   />
-                  <span className="swatch__dot" style={{ background: color.value }} aria-hidden="true" />
-                  <span className="visually-hidden">{color.name}</span>
-                </label>
-              ))}
-            </fieldset>
-            <button
-              type="submit"
-              className="btn btn--small btn--yellow"
-              disabled={disabled || full || text.trim() === ''}
-            >
-              Add text
-            </button>
-          </form>
-        )}
+                  {isSelected && !disabled && (
+                    <>
+                      <span
+                        className="canvas-item__handle canvas-item__handle--rotate"
+                        aria-hidden="true"
+                        onPointerDown={(e) => startGesture(e, item, 'rotate')}
+                        onPointerMove={onPointerMove}
+                        onPointerUp={endGesture}
+                      />
+                      <span
+                        className="canvas-item__handle canvas-item__handle--resize"
+                        aria-hidden="true"
+                        onPointerDown={(e) => startGesture(e, item, 'resize')}
+                        onPointerMove={onPointerMove}
+                        onPointerUp={endGesture}
+                      />
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
-        <StickerPalette
-          onPick={addSticker}
-          disabled={disabled || full || stickerLimitReached}
-          allowCustom={allowCustomStickers && !stickerPack}
-          only={stickerPack}
-        />
+          <div className="toolbar" role="toolbar" aria-label="Edit selected item">
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={!selected || disabled}
+              onClick={() => selected && update(selected, { scale: selected.scale - SCALE_STEP })}
+            >
+              <span aria-hidden="true">➖</span> Smaller
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={!selected || disabled}
+              onClick={() => selected && update(selected, { scale: selected.scale + SCALE_STEP })}
+            >
+              <span aria-hidden="true">➕</span> Bigger
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={!selected || disabled}
+              onClick={() => selected && update(selected, { rotation: selected.rotation - ROTATE_STEP })}
+            >
+              <span aria-hidden="true">↺</span> Rotate left
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={!selected || disabled}
+              onClick={() => selected && update(selected, { rotation: selected.rotation + ROTATE_STEP })}
+            >
+              <span aria-hidden="true">↻</span> Rotate right
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={!selected || disabled}
+              onClick={() => selected && dispatch({ type: 'reorder', id: selected.id, direction: 'forward' })}
+            >
+              Bring forward
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={!selected || disabled}
+              onClick={() =>
+                selected && dispatch({ type: 'reorder', id: selected.id, direction: 'backward' })
+              }
+            >
+              Send back
+            </button>
+            <button
+              type="button"
+              className="btn btn--small btn--danger"
+              disabled={!selected || disabled}
+              onClick={() => selected && remove(selected)}
+            >
+              <span aria-hidden="true">🗑️</span> Delete
+            </button>
+            <span className="toolbar__spacer" />
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={state.history.length === 0 || disabled}
+              onClick={() => dispatch({ type: 'undo' })}
+            >
+              <span aria-hidden="true">↩</span> Undo
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              disabled={state.items.length === 0 || disabled}
+              onClick={() => dispatch({ type: 'clear' })}
+            >
+              Clear
+            </button>
+          </div>
+          <p className="muted small">
+            {maxStickers > 0 ? (
+              <strong className={stickerLimitReached ? 'editor__limit--full' : ''}>
+                {addedStickers} / {maxStickers} stickers
+              </strong>
+            ) : (
+              <>
+                {state.items.length} / {MAX_ITEMS} items
+              </>
+            )}{' '}
+            · Tip: select an item and use the arrow keys, + / −, Q / E and Delete.
+          </p>
+        </div>
+
+        <div className="editor__side">
+          <div className="card tools">
+            <div className="tools__tabs" role="tablist" aria-label="Tools">
+              {tools.map((t) => (
+                <button
+                  key={t}
+                  id={`${tabsId}-${t}`}
+                  type="button"
+                  role="tab"
+                  className="tools__tab"
+                  aria-selected={activeTool === t}
+                  aria-controls={`${tabsId}-${t}-panel`}
+                  tabIndex={activeTool === t ? 0 : -1}
+                  onClick={() => chooseTool(t)}
+                  onKeyDown={onTabKeyDown}
+                >
+                  <span aria-hidden="true">{t === 'stickers' ? '⭐' : t === 'text' ? '🔤' : '✏️'}</span>{' '}
+                  {TOOL_LABELS[t]}
+                </button>
+              ))}
+            </div>
+
+            <div
+              id={`${tabsId}-${activeTool}-panel`}
+              role="tabpanel"
+              aria-labelledby={`${tabsId}-${activeTool}`}
+              className="tools__panel"
+            >
+              {activeTool === 'stickers' && (
+                <StickerPalette
+                  onPick={(sticker) => addSticker(sticker)}
+                  disabled={disabled || full || stickerLimitReached}
+                  allowCustom={allowCustomStickers && !stickerPack}
+                  only={stickerPack}
+                />
+              )}
+              {activeTool === 'text' && (
+                <form
+                  className="text-tool"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addText();
+                  }}
+                >
+                  <label htmlFor={textId} className="field-label">
+                    Write something
+                  </label>
+                  <input
+                    id={textId}
+                    className="input"
+                    value={text}
+                    maxLength={TEXT_MAX_LENGTH}
+                    onChange={(e) => setText(e.target.value)}
+                    disabled={disabled}
+                    placeholder="When the Wi-Fi dies…"
+                  />
+                  <fieldset className="swatches" disabled={disabled}>
+                    <legend className="field-label">Text colour</legend>
+                    {TEXT_COLORS.map((color) => (
+                      <label key={color.value} className="swatch" title={color.name}>
+                        <input
+                          type="radio"
+                          name={`${textId}-color`}
+                          value={color.value}
+                          checked={textColor === color.value}
+                          onChange={() => setTextColor(color.value)}
+                        />
+                        <span
+                          className="swatch__dot"
+                          style={{ background: color.value }}
+                          aria-hidden="true"
+                        />
+                        <span className="visually-hidden">{color.name}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <button
+                    type="submit"
+                    className="btn btn--small btn--yellow"
+                    disabled={disabled || full || text.trim() === ''}
+                  >
+                    Add text
+                  </button>
+                </form>
+              )}
+              {activeTool === 'pen' && (
+                <PenTool
+                  pen={pen}
+                  onChange={setPen}
+                  hasDrawing={hasDrawing}
+                  onClearDrawing={() => dispatch({ type: 'clearDrawing' })}
+                  problem={penProblem}
+                  disabled={disabled}
+                />
+              )}
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+    </StickerDropper>
   );
 }

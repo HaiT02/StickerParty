@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { CustomStickers } from '../hooks/useCustomStickers';
-import { ACCEPTED_PICTURE_TYPES } from '../lib/customStickers';
+import { ACCEPTED_PICTURE_TYPES, customStickerUrl } from '../lib/customStickers';
+import { useStickerDrag } from '../editor/stickerDrag';
 import { useToasts } from './Toasts';
 
 interface MyStickersProps {
@@ -19,6 +20,7 @@ export function MyStickers({ stickers, onPick, manage = false, disabled = false 
   const [busy, setBusy] = useState<string | null>(null);
   const inputId = useId();
   const { items, where, loading, error } = stickers;
+  const drag = useStickerDrag();
 
   const attempt = async (label: string, work: () => Promise<void>) => {
     setBusy(label);
@@ -109,13 +111,30 @@ export function MyStickers({ stickers, onPick, manage = false, disabled = false 
                 disabled={disabled || busy !== null}
                 aria-label={`Add ${item.name}`}
                 title={item.name}
-                onClick={() =>
-                  void attempt(item.key, async () => {
-                    onPick(await stickers.stickerIdFor(item.key), item.name);
+                onPointerDown={(e) =>
+                  drag?.begin(e, {
+                    preview: { src: item.src },
+                    // A sticker kept in this browser is uploaded the first time it is used.
+                    resolve: async () => {
+                      const id = await stickers.stickerIdFor(item.key);
+                      return {
+                        id,
+                        name: item.name,
+                        category: 'My stickers',
+                        assetPath: customStickerUrl(id),
+                        emoji: null,
+                      };
+                    },
                   })
                 }
+                onClick={() => {
+                  if (drag?.consumeClick()) return;
+                  void attempt(item.key, async () => {
+                    onPick(await stickers.stickerIdFor(item.key), item.name);
+                  });
+                }}
               >
-                <img src={item.src} alt="" />
+                <img src={item.src} alt="" draggable={false} />
               </button>
             ) : (
               <span className="palette__sticker my-stickers__preview" title={item.name}>

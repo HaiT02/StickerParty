@@ -82,6 +82,12 @@ when a creation is handed in; only newly added items count, so locked layers and
 tidied and de-duplicated when saved). It is only sent to the host; everyone else gets `customPromptCount`.
 `playersWritePrompts` starts the match with everyone writing a prompt; those are dealt before the host's.
 
+**Pen drawings** are items with `kind: "drawing"`: a layer over the whole canvas with a list of `strokes`, each
+`{ color, width, erase, points }`. Points are `x, y` pairs of whole numbers on a 1000 × 750 canvas; `width` is 2–120
+in the same units. An `erase` stroke rubs out the ink drawn before it in that layer (its colour is ignored). The
+server clamps points and widths, keeps the layer at the centre without scale or rotation, and allows at most 400
+strokes and 6 000 points per picture. Hub messages may be up to 128 KB for this.
+
 **Stickers in a composition** are built-in sticker ids, `custom:<image id>` for an uploaded picture, or
 `giphy:<GIPHY id>` for a GIF. A GIF is only accepted if a search on this server showed it in the last 12 hours, and
 like uploaded pictures it follows `allowCustomStickers`. Browsers load GIFs from `https://i.giphy.com`, which the

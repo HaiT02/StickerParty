@@ -3,10 +3,12 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using StickerParty.Api.Contracts;
+using StickerParty.Domain.Abstractions;
 
 namespace StickerParty.Api.Auth;
 
@@ -110,6 +112,46 @@ public static class ClaimsPrincipalExtensions
     }
 }
 
+/// <summary>
+/// A token stays valid after its user row is gone, for example when a development database is
+/// reset. Then everything the player saves would break on the missing user, so a guest's row is
+/// made again from the token, and an account that no longer exists is turned away.
+/// </summary>
+internal static class KnownUser
+{
+    private static readonly TimeSpan RememberFor = TimeSpan.FromMinutes(30);
+
+    public static async Task CheckAsync(TokenValidatedContext context)
+    {
+        if (context.Principal is not { } user)
+        {
+            return;
+        }
+
+        var services = context.HttpContext.RequestServices;
+        var cache = services.GetRequiredService<IMemoryCache>();
+        var userId = user.GetUserId();
+        var key = $"known-user:{userId}";
+        if (cache.TryGetValue(key, out _))
+        {
+            return;
+        }
+
+        var archive = services.GetRequiredService<IGameArchive>();
+        var time = services.GetRequiredService<TimeProvider>();
+        var exists = await archive.EnsureUserAsync(
+            userId, user.GetNickname(), user.GetAvatar(), user.GetUsername() is not null, time.GetUtcNow(), context.HttpContext.RequestAborted);
+        if (exists)
+        {
+            cache.Set(key, true, RememberFor);
+        }
+        else
+        {
+            context.Fail("This account no longer exists.");
+        }
+    }
+}
+
 public static class GuestAuthenticationExtensions
 {
     public static IServiceCollection AddGuestAuthentication(this IServiceCollection services)
@@ -119,6 +161,7 @@ public static class GuestAuthenticationExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddMemoryCache();
         services.AddSingleton<GuestTokenService>();
         services.AddSingleton<AccountPasswords>();
         services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
@@ -152,6 +195,7 @@ public static class GuestAuthenticationExtensions
 
                         return Task.CompletedTask;
                     },
+                    OnTokenValidated = KnownUser.CheckAsync,
                 };
             });
 
